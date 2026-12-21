@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-FileCopyrightText: 2026 s20hubby
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>paperless_direct_search</id>
+	<name>Paperless Direct Search</name>
+	<summary>Search the full text of Paperless-ngx from Nextcloud unified search</summary>
+	<description><![CDATA[Adds a unified search provider that queries a Paperless-ngx instance with each user's own API token. A hit opens the document in Paperless; nothing is copied into Nextcloud. Tokens are stored encrypted, bound to the configured server URL, and only ever sent to that Paperless server.]]></description>
+	<version>0.2.2</version>
+	<licence>agpl</licence>
+	<author>s20hubby</author>
+	<website>https://github.com/s20hubby/paperless-direct-search</website>
+	<bugs>https://github.com/s20hubby/paperless-direct-search/issues</bugs>
+	<repository>https://github.com/s20hubby/paperless-direct-search</repository>
+	<namespace>PaperlessDirectSearch</namespace>
+	<category>search</category>
+	<dependencies>
+		<php min-version="8.2"/>
+		<nextcloud min-version="32" max-version="35"/>
+	</dependencies>
+	<repair-steps>
+		<uninstall>
+			<step>OCA\PaperlessDirectSearch\Migration\RemoveTokensOnUninstall</step>
+		</uninstall>
+	</repair-steps>
+	<settings>
+		<admin>OCA\PaperlessDirectSearch\Settings\AdminSettings</admin>
+		<personal>OCA\PaperlessDirectSearch\Settings\PersonalSettings</personal>
+	</settings>
+</info>

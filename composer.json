@@ -1,0 +1,23 @@
+{
+	"name": "s20hubby/paperless-direct-search",
+	"description": "Search Paperless-ngx full text from Nextcloud unified search. Hits open in Paperless.",
+	"type": "project",
+	"license": "AGPL-3.0-or-later",
+	"authors": [{ "name": "s20hubby" }],
+	"require": {
+		"php": ">=8.2"
+	},
+	"require-dev": {
+		"nextcloud/ocp": "dev-stable35",
+		"phpunit/phpunit": "^11"
+	},
+	"autoload": {
+		"psr-4": { "OCA\\PaperlessDirectSearch\\": "lib/" }
+	},
+	"autoload-dev": {
+		"psr-4": { "OCA\\PaperlessDirectSearch\\Tests\\": "tests/unit/" }
+	},
+	"config": { "sort-packages": true },
+	"minimum-stability": "dev",
+	"prefer-stable": true
+}

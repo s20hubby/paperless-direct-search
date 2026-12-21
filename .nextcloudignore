@@ -1,0 +1,10 @@
+# Not part of the app package (Nextcloud reads this when building a release archive).
+/tests
+/docs
+/composer.json
+/composer.lock
+/phpunit.xml
+/vendor
+/.phpunit.cache
+/.gitignore
+/.nextcloudignore
