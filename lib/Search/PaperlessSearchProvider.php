@@ -121,6 +121,12 @@ final class PaperlessSearchProvider implements IProvider {
 
 		$limit = max(1, min(PaperlessClient::MAX_PAGE_SIZE, $query->getLimit()));
 
+		// Without a valid link base no hit could be opened: nothing is requested.
+		$base = $this->config->getLinkBaseUrl();
+		if ($base === '') {
+			return $empty;
+		}
+
 		if (!$this->rateLimiter->allow($uid)) {
 			return $empty;
 		}
@@ -137,7 +143,6 @@ final class PaperlessSearchProvider implements IProvider {
 				return $empty;
 			}
 
-			$base = $this->config->getLinkBaseUrl();
 			$icon = $this->urlGenerator->imagePath(Application::APP_ID, 'app.svg');
 			$entries = [];
 			foreach ($page->hits as $hit) {
@@ -158,7 +163,7 @@ final class PaperlessSearchProvider implements IProvider {
 				);
 			}
 
-			if ($pageNumber === 1 && $base !== '') {
+			if ($pageNumber === 1) {
 				$facetEntries = [];
 				foreach ($this->collectFacets($token, $term, $start) as $facet) {
 					$facetEntries[] = $this->facetEntry($facet, $base, $icon);

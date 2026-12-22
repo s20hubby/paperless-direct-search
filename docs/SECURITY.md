@@ -46,6 +46,11 @@ never followed. Nextcloud's protection against local addresses stays on unless t
 "Allow this server to contact a local network address"; that switch is applied per request
 (`allow_local_address`) and never via the global `allow_local_remote_servers`.
 
+Both stored addresses are checked again each time they are read. If the internal URL does not pass
+that check (for example because it was changed with `occ` or in the database instead of on the
+admin page), nothing is requested and no token is sent. If the address used for links does not
+pass it, the search returns no Paperless results and nothing is requested either.
+
 ## Transport and target address
 
 - **HTTPS is the default.** Saving an internal URL that uses plain HTTP to anything other than

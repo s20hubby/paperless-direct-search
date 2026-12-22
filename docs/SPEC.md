@@ -1287,3 +1287,14 @@ the token is bound to (A42.3) and the address that is requested stay the same st
 
 Tests: `PaperlessClientTest::testInvalidStoredUrlMakesNoRequest` (other scheme, credentials, query, fragment, numeric host
 shorthand, path traversal, no scheme) asserts the reason, no request and no log record for all three methods.
+
+### A44 No search without a link base (amends §10, A14.5)
+
+`PaperlessSearchProvider::search()`: after the limit is clamped and before the rate limiter, `$base = $config->getLinkBaseUrl()`;
+`''` → the empty result, without a rate limit use, a slot or a request. This replaces A14.5 (hit entries with a link that has no
+server part). It happens only when the public URL was written around `saveAdmin()` and is rejected by `UrlValidator`; an invalid
+internal URL already ends without a request (A43). The condition for facet and all-results entries is `$pageNumber === 1` alone.
+
+Tests: `PaperlessSearchProviderTest::testInvalidPublicUrlIsEmptyWithoutAnyRequestOrRateLimitUse`.
+
+`docs/SECURITY.md` (Server-side requests): states A43 and A44 in one paragraph.
