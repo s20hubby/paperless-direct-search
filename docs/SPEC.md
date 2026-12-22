@@ -1275,3 +1275,15 @@ then deleted and must be entered again. Do not disable the app for troubleshooti
 that fail when `preventDefault()` is missing from a submit handler, when anything is enabled before the last handler is attached,
 when `target` is not taken from `form.dataset.target`, when the failure branches do not restore `!wanted`, or when the sent value
 is not the box's `checked`.
+
+### A43 The stored address is re-validated before every request (amends §8, A13, A28)
+
+`PaperlessClient::fetchEndpoint()`: after the `not_configured` and token checks and before the URL is built,
+`UrlValidator::normalize(getInternalUrl())` is called. If it throws → `PaperlessException('not_configured')` without a request
+and without a log entry, exactly as for an empty address. A value written around `saveAdmin()` (occ, database) is therefore never
+requested and no token is sent to it. The URL is still built from the stored value, not from the normalized one, so the address
+the token is bound to (A42.3) and the address that is requested stay the same string. This applies to `search`, `testToken` and
+`findFacets`.
+
+Tests: `PaperlessClientTest::testInvalidStoredUrlMakesNoRequest` (other scheme, credentials, query, fragment, numeric host
+shorthand, path traversal, no scheme) asserts the reason, no request and no log record for all three methods.
