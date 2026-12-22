@@ -125,14 +125,16 @@ final class PersonalJsTest extends TestCase {
 		$this->assertResets(substr($code, (int)$pos, 900), $helpers, 'after a successful delete');
 	}
 
-	public function testItStillOnlyTalksToTheTokenRoute(): void {
+	public function testItOnlyTalksToTheTokenAndPreferencesRoutes(): void {
 		$code = self::code();
 		preg_match_all('/OC\.generateUrl\(\s*([\'"`])([^\'"`]*)\1/', $code, $m);
 		$this->assertNotEmpty($m[2], 'generateUrl is used');
 		foreach ($m[2] as $path) {
-			$this->assertSame('/apps/paperless_direct_search/personal/token', $path);
+			$this->assertContains($path, ['/apps/paperless_direct_search/personal/token', '/apps/paperless_direct_search/personal/preferences']);
 		}
-		$this->assertSame(1, preg_match_all('/\bfetch\s*\(/', $code), 'a single fetch() call site');
+		$sites = preg_match_all('/\bfetch\s*\(/', $code);
+		$this->assertGreaterThanOrEqual(1, $sites);
+		$this->assertLessThanOrEqual(2, $sites, 'at most one fetch() call site per route (0.3.0 adds the preferences route)');
 		$this->assertDoesNotMatchRegularExpression('/\bfetch\s*\(\s*[\'"`]/', $code, 'fetch is never fed a literal URL');
 		$this->assertMatchesRegularExpression('/[\'"]POST[\'"]/', $code);
 		$this->assertMatchesRegularExpression('/[\'"]DELETE[\'"]/', $code);

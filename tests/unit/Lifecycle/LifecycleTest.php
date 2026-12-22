@@ -85,8 +85,8 @@ final class LifecycleTest extends BaseTestCase {
 
 	public function testListenerDeletesTheDeletedUsersToken(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
-		$this->config()->saveToken('bob', self::OTHER_TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
+		$this->config()->saveToken('bob', self::OTHER_TOKEN, $this->config()->getInternalUrl());
 		$l = $this->listener();
 		$this->assertInstanceOf(IEventListener::class, $l);
 		$l->handle(new UserDeletedEvent($this->user('alice')));
@@ -104,7 +104,7 @@ final class LifecycleTest extends BaseTestCase {
 
 	public function testListenerIgnoresOtherEvents(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
 		$this->listener()->handle(new Event());
 		$this->assertTrue($this->config()->hasToken('alice'));
 	}
@@ -126,6 +126,9 @@ final class LifecycleTest extends BaseTestCase {
 			->willReturnCallback(function () use ($spy): void {
 				$spy->order[] = 'deleteApp';
 			});
+		$this->onUserWipe = static function () use ($spy): void {
+			$spy->order[] = 'deleteAllUserValues';
+		};
 		return new RemoveTokensOnUninstall($this->config(), $um, $app);
 	}
 
@@ -137,7 +140,7 @@ final class LifecycleTest extends BaseTestCase {
 
 	public function testRepairStepRemovesEveryStoredTokenThenTheAppConfig(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
 		$this->seedToken('carol', self::OTHER_TOKEN, 'http://old.example'); // unbound token must go too
 		$spy = new IAppConfigSpy();
 		$this->step(['alice', 'bob', 'carol'], $spy)->run($this->createMock(IOutput::class));
@@ -157,7 +160,23 @@ final class LifecycleTest extends BaseTestCase {
 	public function testRepairStepWithoutUsersStillDeletesAppConfig(): void {
 		$spy = new IAppConfigSpy();
 		$this->step([], $spy)->run($this->createMock(IOutput::class));
-		$this->assertSame(['callForSeenUsers-done', 'deleteApp'], $spy->order);
+		$this->assertSame(['callForSeenUsers-done', 'deleteAllUserValues', 'deleteApp'], $spy->order);
+	}
+
+	/** 0.3.0 A35: the switch of users without a token goes away too. */
+	public function testRepairStepRemovesAllUserValuesAfterTheLoopAndBeforeTheAppConfig(): void {
+		$this->configure();
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
+		$this->userValues['bob'][self::APP]['auto_search'] = '0';
+		$this->userValues['unseen'][self::APP]['auto_search'] = '1';
+		$spy = new IAppConfigSpy();
+		$this->step(['alice', 'bob'], $spy)->run($this->createMock(IOutput::class));
+		$this->assertSame([self::APP], $this->userWipes);
+		$this->assertSame(['callForSeenUsers-done', 'deleteAllUserValues', 'deleteApp'], array_slice($spy->order, -3));
+		foreach ($this->userValues as $uid => $apps) {
+			$this->assertSame([], $apps[self::APP] ?? [], $uid);
+		}
+		$this->assertContains(['delete', 'alice', self::CRED_ID], $this->credCalls, 'tokens are still deleted one by one');
 	}
 }
 

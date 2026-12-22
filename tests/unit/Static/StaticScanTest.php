@@ -27,6 +27,8 @@ final class StaticScanTest extends TestCase {
 		'Service/PaperlessClient.php',
 		'Service/PaperlessException.php',
 		'Service/RateLimiter.php',
+		'Service/Clock.php',
+		'Service/SearchSlots.php',
 		'Service/TextSanitizer.php',
 		'Service/TokenValidator.php',
 		'Service/UrlValidator.php',
@@ -137,12 +139,12 @@ final class StaticScanTest extends TestCase {
 		}
 	}
 
-	public function testExactlyThreeFrontpageRoutes(): void {
+	public function testExactlyFourFrontpageRoutes(): void {
 		$n = 0;
 		foreach (self::libFiles() as $src) {
 			$n += preg_match_all('/#\[\s*FrontpageRoute\s*\(/', $src);
 		}
-		$this->assertSame(3, $n, 'POST /admin/settings, POST /personal/token, DELETE /personal/token');
+		$this->assertSame(4, $n, 'POST /admin/settings, POST /personal/token, DELETE /personal/token, POST /personal/preferences');
 	}
 
 	public function testNoAdminRequiredOnlyInPersonalController(): void {
@@ -259,6 +261,10 @@ final class StaticScanTest extends TestCase {
 	public function testControllersNeverReturnThrowableMessagesOrTokens(): void {
 		foreach (['lib/Controller/AdminController.php', 'lib/Controller/PersonalController.php'] as $rel) {
 			$code = self::code(self::read($rel));
+			if ($rel === 'lib/Controller/AdminController.php') {
+				// 0.3.0 A34 tells the two 400 codes apart by the exception message: only comparing it is allowed.
+				$code = (string)preg_replace('/(\$\w+->getMessage\(\)\s*[!=]==\s*\'http_not_confirmed\'|\'http_not_confirmed\'\s*[!=]==\s*\$\w+->getMessage\(\)|match\s*\(\s*\$\w+->getMessage\(\)\s*\))/', 'COMPARED', $code);
+			}
 			$this->assertDoesNotMatchRegularExpression('/->\s*getMessage\s*\(|->\s*getTraceAsString|->\s*getTrace\s*\(|\(string\)\s*\$e\b|\$e->__toString/', $code, $rel . ' must not echo exception details');
 			$this->assertStringContainsString('JSONResponse', $code);
 		}
@@ -357,7 +363,7 @@ final class StaticScanTest extends TestCase {
 
 	public function testAdminTemplateUsesItsParameters(): void {
 		$src = self::read('templates/admin.php');
-		foreach (['internalUrl', 'publicUrl', 'allowLocal', 'groups'] as $k) {
+		foreach (['internalUrl', 'publicUrl', 'allowLocal', 'groups', 'allowHttp', 'cacheMissing'] as $k) {
 			$this->assertStringContainsString($k, $src);
 		}
 	}
@@ -367,7 +373,7 @@ final class StaticScanTest extends TestCase {
 		$this->assertMatchesRegularExpression('/type\s*=\s*"password"/', $src);
 		$this->assertMatchesRegularExpression('/autocomplete\s*=\s*"off"/', $src);
 		$this->assertDoesNotMatchRegularExpression('/\$_\[\s*[\'"]token[\'"]\s*\]|\$token\b/', $src, 'template must never see a token');
-		foreach (['configured', 'hasToken', 'needsRenewal'] as $k) {
+		foreach (['configured', 'hasToken', 'needsRenewal', 'targetUrl', 'insecureTransport', 'autoSearch'] as $k) {
 			$this->assertStringContainsString($k, $src);
 		}
 		$this->assertStringNotContainsString('/profile', $src, 'Paperless has no /profile route; 0.2.1 links to <linkBase>/ (A22)');
@@ -428,7 +434,7 @@ final class StaticScanTest extends TestCase {
 		$this->assertMatchesRegularExpression('/^agpl/i', trim((string)$x->licence));
 		$this->assertCount(1, $x->author);
 		$this->assertSame('s20hubby', trim((string)$x->author[0]));
-		$this->assertSame('0.2.2', trim((string)$x->version), 'spec A30');
+		$this->assertSame('0.3.0', trim((string)$x->version), 'spec A31');
 
 		$nc = $x->dependencies->nextcloud;
 		$this->assertSame('32', (string)$nc['min-version']);
@@ -468,6 +474,7 @@ final class StaticScanTest extends TestCase {
 			'OCA\PaperlessDirectSearch\Service\ConfigService',
 			'OCA\PaperlessDirectSearch\Service\PaperlessClient',
 			'OCA\PaperlessDirectSearch\Service\RateLimiter',
+			'OCA\PaperlessDirectSearch\Service\SearchSlots',
 			'OCA\PaperlessDirectSearch\Model\Hit',
 			'OCA\PaperlessDirectSearch\Model\Facet',
 			'OCA\PaperlessDirectSearch\Listener\LoadNewTabScript',
@@ -477,6 +484,7 @@ final class StaticScanTest extends TestCase {
 
 	#[DataProvider('finalClasses')]
 	public function testSpecifiedClassesAreFinal(string $class): void {
+		$this->assertTrue(class_exists($class), 'missing class ' . $class);
 		$this->assertTrue((new \ReflectionClass($class))->isFinal(), $class);
 	}
 }

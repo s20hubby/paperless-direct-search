@@ -81,7 +81,7 @@ final class ConfigServiceTest extends BaseTestCase {
 	// ----------------------------------------------------------- saveAdmin
 
 	public function testSaveAdminWritesNormalizedValuesUnderTheAppId(): void {
-		$this->config()->saveAdmin(' HTTP://192.0.2.10:8000/ ', 'https://Paperless.Example.org/', true, ['family', 'admin']);
+		$this->config()->saveAdmin(' HTTP://192.0.2.10:8000/ ', 'https://Paperless.Example.org/', true, ['family', 'admin'], true);
 		$this->assertSame('http://192.0.2.10:8000', $this->appValues[self::APP]['internal_url']);
 		$this->assertSame('https://paperless.example.org', $this->appValues[self::APP]['public_url']);
 		$this->assertTrue($this->appValues[self::APP]['allow_local']);
@@ -97,7 +97,7 @@ final class ConfigServiceTest extends BaseTestCase {
 	}
 
 	public function testSaveAdminEmptyPublicUrlAllowed(): void {
-		$this->config()->saveAdmin(self::INTERNAL, '', false, []);
+		$this->config()->saveAdmin(self::INTERNAL, '', false, [], true);
 		$this->assertSame('', $this->appValues[self::APP]['public_url']);
 		$this->assertFalse($this->appValues[self::APP]['allow_local']);
 		$this->assertSame([], $this->appValues[self::APP]['allowed_groups']);
@@ -118,7 +118,7 @@ final class ConfigServiceTest extends BaseTestCase {
 	#[DataProvider('badInternal')]
 	public function testSaveAdminRejectsBadInternalUrl(string $url): void {
 		$this->expectException(\InvalidArgumentException::class);
-		$this->config()->saveAdmin($url, '', false, []);
+		$this->config()->saveAdmin($url, '', false, [], true);
 	}
 
 	#[DataProvider('badInternal')]
@@ -127,11 +127,11 @@ final class ConfigServiceTest extends BaseTestCase {
 			$this->markTestSkipped('empty public URL is allowed');
 		}
 		$this->expectException(\InvalidArgumentException::class);
-		$this->config()->saveAdmin(self::INTERNAL, $url, false, []);
+		$this->config()->saveAdmin(self::INTERNAL, $url, false, [], true);
 	}
 
 	public function testSaveAdminKeepsGroupOrderAndRemovesDuplicates(): void {
-		$this->config()->saveAdmin(self::INTERNAL, '', false, ['b', 'a', 'b', 'c', 'a']);
+		$this->config()->saveAdmin(self::INTERNAL, '', false, ['b', 'a', 'b', 'c', 'a'], true);
 		$this->assertSame(['b', 'a', 'c'], $this->appValues[self::APP]['allowed_groups']);
 	}
 
@@ -140,12 +140,12 @@ final class ConfigServiceTest extends BaseTestCase {
 		for ($i = 0; $i < 20; $i++) {
 			$groups[] = 'g' . $i;
 		}
-		$this->config()->saveAdmin(self::INTERNAL, '', false, $groups);
+		$this->config()->saveAdmin(self::INTERNAL, '', false, $groups, true);
 		$this->assertSame($groups, $this->appValues[self::APP]['allowed_groups']);
 
 		$special = ['Familie \u00E4\u00F6\u00FC', str_repeat('x', 64), 'a b', 'a/b'];
 		$special[0] = "Familie \u{00E4}\u{00F6}\u{00FC}";
-		$this->config()->saveAdmin(self::INTERNAL, '', false, $special);
+		$this->config()->saveAdmin(self::INTERNAL, '', false, $special, true);
 		$this->assertSame($special, $this->appValues[self::APP]['allowed_groups']);
 	}
 
@@ -155,7 +155,7 @@ final class ConfigServiceTest extends BaseTestCase {
 			$groups[] = 'g' . $i;
 		}
 		$this->expectException(\InvalidArgumentException::class);
-		$this->config()->saveAdmin(self::INTERNAL, '', false, $groups);
+		$this->config()->saveAdmin(self::INTERNAL, '', false, $groups, true);
 	}
 
 	public static function badGroup(): array {
@@ -174,12 +174,12 @@ final class ConfigServiceTest extends BaseTestCase {
 	#[DataProvider('badGroup')]
 	public function testSaveAdminRejectsBadGroup(string $g): void {
 		$this->expectException(\InvalidArgumentException::class);
-		$this->config()->saveAdmin(self::INTERNAL, '', false, ['ok', $g]);
+		$this->config()->saveAdmin(self::INTERNAL, '', false, ['ok', $g], true);
 	}
 
 	public function testSaveAdminNeverTouchesSystemConfig(): void {
 		// iConfigMock throws LogicException on any system/app-config access
-		$this->config()->saveAdmin(self::INTERNAL, '', true, []);
+		$this->config()->saveAdmin(self::INTERNAL, '', true, [], true);
 		$this->config()->allowLocal();
 		$this->addToAssertionCount(1);
 		foreach ($this->appWrites as $w) {
@@ -191,7 +191,7 @@ final class ConfigServiceTest extends BaseTestCase {
 
 	public function testSaveTokenStoresCredentialAndUrlHash(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
 		$this->assertSame(self::TOKEN, $this->creds['alice'][self::CRED_ID]);
 		$this->assertSame(hash('sha256', self::INTERNAL), $this->userValues['alice'][self::APP][self::HASH_KEY]);
 		$this->assertContains(['store', 'alice', self::CRED_ID], $this->credCalls);
@@ -199,7 +199,7 @@ final class ConfigServiceTest extends BaseTestCase {
 
 	public function testSaveTokenRequiresConfiguration(): void {
 		try {
-			$this->config()->saveToken('alice', self::TOKEN);
+			$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
 			$this->fail('expected exception');
 		} catch (\InvalidArgumentException $e) {
 			$this->assertSame('not_configured', $e->getMessage());
@@ -223,7 +223,7 @@ final class ConfigServiceTest extends BaseTestCase {
 	public function testSaveTokenRejectsInvalidFormat(string $t): void {
 		$this->configure();
 		try {
-			$this->config()->saveToken('alice', $t);
+			$this->config()->saveToken('alice', $t, $this->config()->getInternalUrl());
 			$this->fail('expected exception');
 		} catch (\InvalidArgumentException $e) {
 			$this->assertSame('invalid_token', $e->getMessage());
@@ -236,7 +236,7 @@ final class ConfigServiceTest extends BaseTestCase {
 
 	public function testGetTokenReturnsBoundToken(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
 		$c = $this->config();
 		$this->assertSame(self::TOKEN, $c->getToken('alice'));
 		$this->assertTrue($c->hasToken('alice'));
@@ -306,10 +306,10 @@ final class ConfigServiceTest extends BaseTestCase {
 
 	public function testAdminUrlChangeUnbindsAllTokens(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
-		$this->config()->saveToken('bob', self::OTHER_TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
+		$this->config()->saveToken('bob', self::OTHER_TOKEN, $this->config()->getInternalUrl());
 
-		$this->config()->saveAdmin('http://attacker.example:8000', '', false, []);
+		$this->config()->saveAdmin('http://attacker.example:8000', '', false, [], true);
 
 		$c = $this->config();
 		$this->assertNull($c->getToken('alice'));
@@ -321,37 +321,37 @@ final class ConfigServiceTest extends BaseTestCase {
 		$this->assertSame(self::TOKEN, $this->creds['alice'][self::CRED_ID]);
 
 		// changing the URL back re-binds (hash matches again)
-		$this->config()->saveAdmin(self::INTERNAL, '', false, []);
+		$this->config()->saveAdmin(self::INTERNAL, '', false, [], true);
 		$this->assertSame(self::TOKEN, $this->config()->getToken('alice'));
 		$this->assertFalse($this->config()->tokenNeedsRenewal('alice'));
 	}
 
 	public function testReSavingTokenRebindsToNewUrl(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
-		$this->config()->saveAdmin('http://other.example:8000', '', false, []);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
+		$this->config()->saveAdmin('http://other.example:8000', '', false, [], true);
 		$this->assertNull($this->config()->getToken('alice'));
-		$this->config()->saveToken('alice', self::OTHER_TOKEN);
+		$this->config()->saveToken('alice', self::OTHER_TOKEN, $this->config()->getInternalUrl());
 		$this->assertSame(self::OTHER_TOKEN, $this->config()->getToken('alice'));
 		$this->assertSame(hash('sha256', 'http://other.example:8000'), $this->userValues['alice'][self::APP][self::HASH_KEY]);
 	}
 
 	public function testPublicUrlChangeDoesNotUnbind(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
-		$this->config()->saveAdmin(self::INTERNAL, 'https://elsewhere.example', false, []);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
+		$this->config()->saveAdmin(self::INTERNAL, 'https://elsewhere.example', false, [], true);
 		$this->assertSame(self::TOKEN, $this->config()->getToken('alice'));
 	}
 
 	public function testHashIsOfNormalizedInternalUrl(): void {
-		$this->config()->saveAdmin('HTTP://192.0.2.10:8000/', '', false, []);
-		$this->config()->saveToken('alice', self::TOKEN);
+		$this->config()->saveAdmin('HTTP://192.0.2.10:8000/', '', false, [], true);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
 		$this->assertSame(hash('sha256', 'http://192.0.2.10:8000'), $this->userValues['alice'][self::APP][self::HASH_KEY]);
 	}
 
 	public function testTokensAreIsolatedPerUser(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
 		$c = $this->config();
 		$this->assertNull($c->getToken('bob'));
 		$this->assertFalse($c->hasToken('bob'));
@@ -379,7 +379,7 @@ final class ConfigServiceTest extends BaseTestCase {
 
 	public function testDeleteTokenRemovesCredentialAndHash(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
 		$this->config()->deleteToken('alice');
 		$this->assertContains(['delete', 'alice', self::CRED_ID], $this->credCalls);
 		$this->assertArrayNotHasKey(self::CRED_ID, $this->creds['alice'] ?? []);
@@ -392,8 +392,8 @@ final class ConfigServiceTest extends BaseTestCase {
 
 	public function testDeleteTokenDoesNotAffectOthers(): void {
 		$this->configure();
-		$this->config()->saveToken('alice', self::TOKEN);
-		$this->config()->saveToken('bob', self::OTHER_TOKEN);
+		$this->config()->saveToken('alice', self::TOKEN, $this->config()->getInternalUrl());
+		$this->config()->saveToken('bob', self::OTHER_TOKEN, $this->config()->getInternalUrl());
 		$this->config()->deleteToken('alice');
 		$this->assertSame(self::OTHER_TOKEN, $this->config()->getToken('bob'));
 	}
@@ -411,4 +411,12 @@ final class ConfigServiceTest extends BaseTestCase {
 			$this->assertFalse($this->config()->hasToken('alice'), var_export($v, true));
 		}
 	}
+	public function testTheTokenIsBoundToTheGivenAddressNotTheCurrentSetting(): void {
+		$this->configure('https://paperless.example.org');
+		$this->config()->saveToken('alice', self::TOKEN, 'https://checked.example.org');
+		$this->assertNull($this->config()->getToken('alice'));
+		$this->configure('https://checked.example.org');
+		$this->assertSame(self::TOKEN, $this->config()->getToken('alice'));
+	}
+
 }

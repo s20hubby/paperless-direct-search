@@ -9,7 +9,7 @@
 	<name>Paperless Direct Search</name>
 	<summary>Search the full text of Paperless-ngx from Nextcloud unified search</summary>
 	<description><![CDATA[Adds a unified search provider that queries a Paperless-ngx instance with each user's own API token. A hit opens the document in Paperless; nothing is copied into Nextcloud. Tokens are stored encrypted, bound to the configured server URL, and only ever sent to that Paperless server.]]></description>
-	<version>0.2.2</version>
+	<version>0.3.0</version>
 	<licence>agpl</licence>
 	<author>s20hubby</author>
 	<website>https://github.com/s20hubby/paperless-direct-search</website>

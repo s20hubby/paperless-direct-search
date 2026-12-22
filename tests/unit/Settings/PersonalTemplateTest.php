@@ -14,10 +14,11 @@ use PHPUnit\Framework\TestCase;
 /** Spec 0.2.1 A22 (personal page) and the personal-template part of A26, rendered with a stub p() / $l. */
 final class PersonalTemplateTest extends TestCase {
 	private const LINK = 'https://paperless.example.org';
+	private const TARGET = 'https://internal.example.org';
 
 	/** @return array<string, mixed> */
 	private static function params(array $over = []): array {
-		return $over + ['allowed' => true, 'configured' => true, 'hasToken' => false, 'needsRenewal' => false, 'linkBase' => self::LINK];
+		return $over + ['allowed' => true, 'configured' => true, 'hasToken' => false, 'needsRenewal' => false, 'linkBase' => self::LINK, 'targetUrl' => self::TARGET, 'insecureTransport' => false, 'autoSearch' => true];
 	}
 
 	/** @param list<string> $translated */
@@ -165,7 +166,7 @@ final class PersonalTemplateTest extends TestCase {
 		$xp = self::xp();
 		$in = $this->el($xp, '//input[@id="pds-token"]', 'the token input');
 		$this->assertSame('password', $in->getAttribute('type'));
-		$this->assertSame('token', $in->getAttribute('name'));
+		$this->assertFalse($in->hasAttribute('name'), 'A32: a native submit can never carry the token');
 		$this->assertSame(['pds-input'], R::classes($in));
 		$this->assertSame('off', $in->getAttribute('autocomplete'));
 		$this->assertSame('128', $in->getAttribute('maxlength'));
@@ -176,7 +177,7 @@ final class PersonalTemplateTest extends TestCase {
 			$this->assertSame('false', $in->getAttribute($a), $a . ': writing-assistant extensions must not read a revealed token');
 		}
 		$this->assertSame('Paste the token from Paperless', $in->getAttribute('placeholder'));
-		$this->assertSame('pds-token-note', $in->getAttribute('aria-describedby'));
+		$this->assertSame('pds-token-note pds-token-rights', $in->getAttribute('aria-describedby'));
 		$this->assertFalse($in->hasAttribute('value'), 'the token field is never pre-filled');
 		$this->assertFalse($in->hasAttribute('size'));
 		$this->assertFalse($in->hasAttribute('style'));
@@ -239,6 +240,7 @@ final class PersonalTemplateTest extends TestCase {
 		$actions = $this->el($xp, '//form[@id="pds-personal-form"]/div[' . R::cls('pds-actions') . ']', 'the action row');
 		$save = R::one($xp, './button[@type="submit"]', $actions);
 		$this->assertNotNull($save);
+		$this->assertSame('pds-token-save', $save->getAttribute('id'));
 		$this->assertSame(['primary'], R::classes($save));
 		$this->assertSame('Save token', R::text($save));
 		$del = R::one($xp, './button[@id="pds-delete"]', $actions);
@@ -257,7 +259,7 @@ final class PersonalTemplateTest extends TestCase {
 
 	public function testIdsTheScriptNeedsAreAllPresent(): void {
 		$xp = self::xp();
-		foreach (['pds-personal-form', 'pds-token', 'pds-personal-status', 'pds-token-state', 'pds-delete', 'pds-help-toggle', 'pds-token-help', 'pds-token-reveal'] as $id) {
+		foreach (['pds-personal-form', 'pds-token', 'pds-personal-status', 'pds-token-state', 'pds-delete', 'pds-help-toggle', 'pds-token-help', 'pds-token-reveal', 'pds-token-save', 'pds-auto-search', 'pds-search-status', 'pds-target'] as $id) {
 			$this->assertCount(1, R::find($xp, '//*[@id="' . $id . '"]'), '#' . $id);
 		}
 	}
@@ -285,6 +287,12 @@ final class PersonalTemplateTest extends TestCase {
 			'For your safety the field stays empty even when a token is saved.',
 			'Save token',
 			'Remove token',
+			'This page needs JavaScript. Without it nothing can be saved.',
+			'Your token and your searches are sent to this address:',
+			'The token has all rights of its Paperless account. Recommended: use an account that may only view documents.',
+			'Search',
+			'Ask Paperless on every search',
+			'On: everything you type into the Nextcloud search is also sent to Paperless. Off: only searches that start with “pl:” are sent, for example “pl: invoice”.',
 		];
 		$this->assertEqualsCanonicalizing($expected, $translated, 'source strings of the personal page, branch "has token" with link');
 		// the visible text nodes consist of nothing but translated strings (the stub returns the source)

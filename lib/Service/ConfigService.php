@@ -17,7 +17,9 @@ final class ConfigService {
 	public const KEY_PUBLIC_URL = 'public_url';
 	public const KEY_ALLOW_LOCAL = 'allow_local';
 	public const KEY_GROUPS = 'allowed_groups';
+	public const KEY_ALLOW_HTTP = 'allow_http';
 	public const USER_KEY_URL_HASH = 'token_url_hash';
+	public const USER_KEY_AUTO_SEARCH = 'auto_search';
 	public const CREDENTIAL_ID = 'paperless_direct_search.token';
 
 	public function __construct(
@@ -54,6 +56,21 @@ final class ConfigService {
 		return $this->appConfig->getValueBool(Application::APP_ID, self::KEY_ALLOW_LOCAL, false);
 	}
 
+	public function allowHttp(): bool {
+		return $this->appConfig->getValueBool(Application::APP_ID, self::KEY_ALLOW_HTTP, false);
+	}
+
+	/**
+	 * Plain HTTP to anything but the own machine.
+	 */
+	public static function isInsecureUrl(string $url): bool {
+		$parts = parse_url($url);
+		if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'http') {
+			return false;
+		}
+		return !in_array(strtolower($parts['host'] ?? ''), ['localhost', '127.0.0.1', '[::1]'], true);
+	}
+
 	/**
 	 * @return list<string>
 	 */
@@ -76,7 +93,7 @@ final class ConfigService {
 	 * @param list<string> $groups
 	 * @throws \InvalidArgumentException
 	 */
-	public function saveAdmin(string $internalUrl, string $publicUrl, bool $allowLocal, array $groups): void {
+	public function saveAdmin(string $internalUrl, string $publicUrl, bool $allowLocal, array $groups, bool $allowHttp): void {
 		if (trim($internalUrl) === '') {
 			throw new \InvalidArgumentException('invalid_url');
 		}
@@ -95,17 +112,24 @@ final class ConfigService {
 		if (count($clean) > 20) {
 			throw new \InvalidArgumentException('invalid_group');
 		}
+		$insecure = self::isInsecureUrl($internal);
+		if ($insecure && !$allowHttp) {
+			throw new \InvalidArgumentException('http_not_confirmed');
+		}
 
 		$this->appConfig->setValueString(Application::APP_ID, self::KEY_INTERNAL_URL, $internal);
 		$this->appConfig->setValueString(Application::APP_ID, self::KEY_PUBLIC_URL, $public);
 		$this->appConfig->setValueBool(Application::APP_ID, self::KEY_ALLOW_LOCAL, $allowLocal);
 		$this->appConfig->setValueArray(Application::APP_ID, self::KEY_GROUPS, $clean);
+		// A confirmation never outlives the HTTP address it was given for.
+		$this->appConfig->setValueBool(Application::APP_ID, self::KEY_ALLOW_HTTP, $allowHttp && $insecure);
 	}
 
 	/**
+	 * @param string $url the address the token was checked against; the token is bound to it
 	 * @throws \InvalidArgumentException
 	 */
-	public function saveToken(string $userId, #[\SensitiveParameter] string $token): void {
+	public function saveToken(string $userId, #[\SensitiveParameter] string $token, string $url): void {
 		if (!$this->isConfigured()) {
 			throw new \InvalidArgumentException('not_configured');
 		}
@@ -117,7 +141,7 @@ final class ConfigService {
 			$userId,
 			Application::APP_ID,
 			self::USER_KEY_URL_HASH,
-			hash('sha256', $this->getInternalUrl()),
+			hash('sha256', $url),
 		);
 	}
 
@@ -150,11 +174,22 @@ final class ConfigService {
 	}
 
 	public function isInsecureTransport(): bool {
-		$parts = parse_url($this->getInternalUrl());
-		if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'http') {
-			return false;
-		}
-		return !in_array(strtolower($parts['host'] ?? ''), ['localhost', '127.0.0.1', '[::1]'], true);
+		return self::isInsecureUrl($this->getInternalUrl());
+	}
+
+	/**
+	 * Whether every search goes to Paperless (default) or only those with the prefix.
+	 */
+	public function isAutoSearch(string $userId): bool {
+		return $this->config->getUserValue($userId, Application::APP_ID, self::USER_KEY_AUTO_SEARCH, '1') !== '0';
+	}
+
+	public function setAutoSearch(string $userId, bool $on): void {
+		$this->config->setUserValue($userId, Application::APP_ID, self::USER_KEY_AUTO_SEARCH, $on ? '1' : '0');
+	}
+
+	public function deleteAllUserValues(): void {
+		$this->config->deleteAppFromAllUsers(Application::APP_ID);
 	}
 
 	public function tokenNeedsRenewal(string $userId): bool {

@@ -23,6 +23,9 @@ use OCP\Settings\ISettings;
  * userId/uid yield "alice".
  */
 final class SettingsTest extends BaseTestCase {
+	/** null: a plain mock (both false). @var array{0: bool, 1: bool}|null */
+	private ?array $cacheAvailability = null;
+
 	private function wire(string $class): object {
 		$ctor = (new \ReflectionClass($class))->getConstructor();
 		$args = [];
@@ -36,6 +39,11 @@ final class SettingsTest extends BaseTestCase {
 				$s->method('getUser')->willReturn($this->user('alice'));
 				$s->method('isLoggedIn')->willReturn(true);
 				$args[] = $s;
+			} elseif ($name === \OCP\ICacheFactory::class && $this->cacheAvailability !== null) {
+				$f = $this->createMock(\OCP\ICacheFactory::class);
+				$f->method('isAvailable')->willReturn($this->cacheAvailability[0]);
+				$f->method('isLocalCacheAvailable')->willReturn($this->cacheAvailability[1]);
+				$args[] = $f;
 			} elseif ($name === \OCP\IGroupManager::class) {
 				$args[] = $this->groupManager();
 			} elseif ($name === 'string') {
@@ -145,7 +153,7 @@ final class SettingsTest extends BaseTestCase {
 			$this->assertNotSame(self::TOKEN, $v, $k);
 			$this->assertNotSame('token', strtolower((string)$k));
 		}
-		$this->assertSame(['allowed', 'configured', 'hasToken', 'linkBase', 'needsRenewal'], (function (array $k) { sort($k); return $k; })(array_keys($form->getParams())), 'only booleans and the link base');
+		$this->assertSame(['allowed', 'autoSearch', 'configured', 'hasToken', 'insecureTransport', 'linkBase', 'needsRenewal', 'targetUrl'], (function (array $k) { sort($k); return $k; })(array_keys($form->getParams())), 'only booleans, the link base and the target address');
 	}
 
 	// ------------------------------------------------------- A3 / A7
@@ -221,9 +229,88 @@ final class SettingsTest extends BaseTestCase {
 	public function testAdminFormParamKeysAreUnchanged(): void {
 		$keys = array_keys($this->form($this->wire(AdminSettings::class))->getParams());
 		sort($keys);
-		$this->assertSame(['allowLocal', 'groups', 'insecureTransport', 'internalUrl', 'publicUrl'], $keys);
+		$this->assertSame(['allowHttp', 'allowLocal', 'cacheMissing', 'groups', 'insecureTransport', 'internalUrl', 'publicUrl'], $keys);
 		foreach ($keys as $k) {
 			$this->assertStringNotContainsStringIgnoringCase('token', $k);
+		}
+	}
+
+	// ------------------------------------------------------- 0.3.0 (A33, A34, A35, A37)
+
+	private function personalParams(): array {
+		return $this->form($this->wire(PersonalSettings::class))->getParams();
+	}
+
+	public function testPersonalFormShowsTheInternalUrlAsTarget(): void {
+		$this->configure(self::INTERNAL, self::PUBLIC_URL);
+		$p = $this->personalParams();
+		$this->assertSame(self::INTERNAL, $p['targetUrl'] ?? null, 'the address the token goes to, not the public one');
+		$this->assertSame(true, $p['insecureTransport'] ?? null);
+		$this->configure('https://paperless.example.org');
+		$p = $this->personalParams();
+		$this->assertSame('https://paperless.example.org', $p['targetUrl'] ?? null);
+		$this->assertSame(false, $p['insecureTransport'] ?? null);
+	}
+
+	public function testPersonalFormHidesTheTargetWhenNotAllowedOrNotConfigured(): void {
+		$p = $this->personalParams();
+		$this->assertSame('', $p['targetUrl'] ?? null, 'not configured');
+		$this->assertSame(false, $p['insecureTransport'] ?? null);
+		$this->configure(self::INTERNAL, self::PUBLIC_URL, false, ['family']);
+		$this->userGroups['alice'] = ['other'];
+		$p = $this->personalParams();
+		$this->assertSame('', $p['targetUrl'] ?? null, 'not allowed');
+		$this->assertSame(false, $p['insecureTransport'] ?? null);
+		$this->assertStringNotContainsString('192.0.2.10', (string)json_encode([$p['targetUrl'] ?? '']));
+	}
+
+	public function testPersonalFormShowsNoTargetForAnInvalidStoredAddress(): void {
+		foreach (['ftp://paperless.example.org', 'https://user:pw@paperless.example.org', 'https://paperless.example.org/?x=1', 'javascript:alert(1)'] as $url) {
+			$this->configure($url);
+			$p = $this->personalParams();
+			$this->assertSame('', $p['targetUrl'] ?? null, $url);
+			$this->assertTrue($p['configured'] ?? null, $url);
+		}
+	}
+
+	public function testPersonalFormAutoSearchFollowsTheStoredValue(): void {
+		$this->configure();
+		$this->assertSame(true, $this->personalParams()['autoSearch'] ?? null, 'default on');
+		$this->userValues['alice'][self::APP]['auto_search'] = '0';
+		$this->assertSame(false, $this->personalParams()['autoSearch'] ?? null);
+		$this->userValues['alice'][self::APP]['auto_search'] = '1';
+		$this->assertSame(true, $this->personalParams()['autoSearch'] ?? null);
+	}
+
+	public function testPersonalFormAutoSearchIsTrueWithoutAUser(): void {
+		$this->configure();
+		$session = $this->createMock(IUserSession::class);
+		$session->method('getUser')->willReturn(null);
+		$p = $this->form(new PersonalSettings($this->config(), $session, $this->groupManager()))->getParams();
+		$this->assertSame(true, $p['autoSearch'] ?? null);
+		$this->assertSame(false, $p['allowed']);
+	}
+
+	public function testAdminFormAllowHttpFlag(): void {
+		$this->configure();
+		$this->assertSame(false, $this->form($this->wire(AdminSettings::class))->getParams()['allowHttp'] ?? null);
+		$this->appValues[self::APP]['allow_http'] = true;
+		$this->assertSame(true, $this->form($this->wire(AdminSettings::class))->getParams()['allowHttp'] ?? null);
+	}
+
+	public function testAdminSettingsConstructor(): void {
+		$params = (new \ReflectionClass(AdminSettings::class))->getConstructor()->getParameters();
+		$this->assertSame(
+			[['config', ConfigService::class], ['cacheFactory', \OCP\ICacheFactory::class]],
+			array_map(static fn (\ReflectionParameter $p) => [$p->getName(), (string)$p->getType()], $params),
+		);
+	}
+
+	public function testAdminFormCacheMissingTruthTable(): void {
+		foreach ([[false, false, true], [true, false, false], [false, true, false], [true, true, false]] as [$distributed, $local, $missing]) {
+			$this->cacheAvailability = [$distributed, $local];
+			$p = $this->form($this->wire(AdminSettings::class))->getParams();
+			$this->assertSame($missing, $p['cacheMissing'] ?? null, 'isAvailable=' . var_export($distributed, true) . ' isLocalCacheAvailable=' . var_export($local, true));
 		}
 	}
 }

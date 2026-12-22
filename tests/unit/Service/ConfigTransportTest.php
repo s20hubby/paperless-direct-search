@@ -46,9 +46,9 @@ final class ConfigTransportTest extends BaseTestCase {
 	}
 
 	public function testSavedUrlIsEvaluatedAfterNormalization(): void {
-		$this->config()->saveAdmin(' HTTP://LocalHost:8000/ ', '', false, []);
+		$this->config()->saveAdmin(' HTTP://LocalHost:8000/ ', '', false, [], true);
 		$this->assertFalse($this->config()->isInsecureTransport());
-		$this->config()->saveAdmin('HTTP://Paperless.Example.ORG/', '', false, []);
+		$this->config()->saveAdmin('HTTP://Paperless.Example.ORG/', '', false, [], true);
 		$this->assertTrue($this->config()->isInsecureTransport());
 	}
 }

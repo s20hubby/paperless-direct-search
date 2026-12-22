@@ -54,6 +54,19 @@
     "What someone can see in Paperless is still decided by the permissions in Paperless." : "Lo que cada persona puede ver en Paperless lo siguen decidiendo los permisos de Paperless.",
     "Allowed Nextcloud groups" : "Grupos de Nextcloud permitidos",
     "One group ID per line, as shown under Accounts. Empty = everyone may search." : "Un ID de grupo por línea, tal como aparece en Cuentas. Vacío = todos pueden buscar.",
+    "This page needs JavaScript. Without it nothing can be saved." : "Esta página necesita JavaScript. Sin él no se puede guardar nada.",
+    "Your token and your searches are sent to this address:" : "Tu token y tus búsquedas se envían a esta dirección:",
+    "This connection is not encrypted (HTTP). Anyone listening on the network can read your token and your searches." : "Esta conexión no está cifrada (HTTP). Cualquiera que escuche la red puede leer tu token y tus búsquedas.",
+    "The token has all rights of its Paperless account. Recommended: use an account that may only view documents." : "El token tiene todos los permisos de su cuenta de Paperless. Recomendado: usa una cuenta que solo pueda ver documentos.",
+    "The server address has changed. Reload the page and check it before you enter your token." : "La dirección del servidor ha cambiado. Recarga la página y comprueba la dirección antes de introducir tu token.",
+    "Search" : "Búsqueda",
+    "Ask Paperless on every search" : "Consultar Paperless en cada búsqueda",
+    "On: everything you type into the Nextcloud search is also sent to Paperless. Off: only searches that start with “pl:” are sent, for example “pl: invoice”." : "Activado: todo lo que escribes en la búsqueda de Nextcloud se envía también a Paperless. Desactivado: solo se envían las búsquedas que empiezan por «pl:», por ejemplo «pl: factura».",
+    "Allow an unencrypted connection (HTTP)" : "Permitir una conexión sin cifrar (HTTP)",
+    "Only needed when the internal address starts with http://. Tokens, search terms and results then cross the network in readable form." : "Solo es necesario si la dirección interna empieza por http://. Los tokens, los términos de búsqueda y los resultados viajan entonces legibles por la red.",
+    "Please confirm the unencrypted connection (HTTP) or use an HTTPS address." : "Confirma la conexión sin cifrar (HTTP) o usa una dirección HTTPS.",
+    "No memory cache." : "Sin caché de memoria.",
+    "Nextcloud has no memory cache (APCu or Redis). Without one, the limits on the number of searches do not work." : "Nextcloud no tiene caché de memoria (APCu o Redis). Sin ella, los límites del número de búsquedas no funcionan.",
     "_%n document in Paperless_::_%n documents in Paperless_" : ["%n documento en Paperless", "%n documentos en Paperless"]
 },"pluralForm" :"nplurals=2; plural=(n != 1);"
 }

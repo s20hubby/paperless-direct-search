@@ -1049,3 +1049,229 @@ Nextcloud 30+ has separate text variants of its status colours; the plain `--col
 `--color-warning` are meant for surfaces and are too light as text on white. `.pds-badge--ok`, `.pds-badge--warn`
 and `.pds-danger` use `var(--color-<x>-text, <dark literal fallback>)`; `--ok` and `--warn` get the neutral
 `--color-background-hover` background like `--none`. Version 0.2.2 so browsers fetch the new stylesheet.
+
+## 18. Amendments v3.0 (release 0.3.0) — binding, override earlier sections
+
+Goal of 0.3.0: close the findings of an external security report on 0.2.2. Six topics: token form without JavaScript,
+visible target address, HTTPS as the default, user control over which searches reach Paperless, bounded total time and
+load, complete documentation. No change to storage of tokens, link building, the new-tab script or the result entries.
+
+Facts this section relies on (decided by the orchestrator, do not re-derive):
+- `ICacheFactory::isAvailable()` / `isLocalCacheAvailable()` tell whether a real distributed / local memory cache is
+  configured. The static `isAvailable()` of a cache object does not: Nextcloud's NullCache answers `true` there.
+- Nextcloud's NullCache returns `true` from `add()`, `inc()` and `cad()`.
+- Guzzle's `timeout` covers the whole transfer including connecting. DNS lookups Nextcloud makes itself are outside it.
+
+### A31 Version
+`appinfo/info.xml` `<version>0.3.0</version>`. Nothing else in `info.xml` changes.
+
+### A32 Forms are safe without JavaScript (amends A22, A23)
+- `#pds-personal-form` and `#pds-admin-form` carry `method="post"`. No `action` attribute.
+- `#pds-token` has **no `name` attribute**, so a native submit can never carry the token.
+- These elements are rendered with the `disabled` attribute and enabled by the script only after all handlers are
+  attached (last step of `init()`): personal: `#pds-token`, `#pds-token-reveal`, the submit button (new id
+  `pds-token-save`), `#pds-delete`, `#pds-auto-search`; admin: the submit button (new id `pds-admin-save`).
+- Directly after the intro paragraph (`settings-hint`), both templates contain
+  `<noscript><p class="pds-help">{t:This page needs JavaScript. Without it nothing can be saved.}</p></noscript>`
+  (personal: only in the branch that shows the form).
+
+### A33 Personal page: target address and rights (amends A22, A29, §11, §12)
+- `PersonalSettings` provides two more params: `targetUrl` (string: `getInternalUrl()` if the user is allowed and the
+  app is configured, else `''`) and `insecureTransport` (bool: `isInsecureTransport()` under the same condition, else
+  `false`), and `autoSearch` (bool, A35; `true` when there is no user).
+- Inside the form, before the token field:
+  `<div class="pds-field"><p class="pds-help">{t:Your token and your searches are sent to this address:}</p><p><code id="pds-target" class="pds-target">{targetUrl}</code></p></div>`
+- If `insecureTransport`, directly before the form:
+  `<div class="pds-notice" role="alert"><span aria-hidden="true">⚠</span><p><strong>{t:Unencrypted connection.}</strong> {t:This connection is not encrypted (HTTP). Anyone listening on the network can read your token and your searches.}</p></div>`
+- After `#pds-token-note`, in the same `.pds-field`:
+  `<p id="pds-token-rights" class="pds-help">{t:The token has all rights of its Paperless account. Recommended: use an account that may only view documents.}</p>`;
+  `#pds-token` gets `aria-describedby="pds-token-note pds-token-rights"`.
+- The form carries `data-target="{targetUrl}"`. `js/personal.js` sends `{ token, target }`, `target` being
+  `form.dataset.target || ''` read when the form is submitted.
+- `PersonalController::saveToken(#[\SensitiveParameter] string $token, string $target): JSONResponse`. After the group check and
+  before the token format check: `$target !== $config->getInternalUrl()` → 409 `code: address_changed`, no request. So
+  a token only ever goes to the address the person saw. Message in `personal.js`:
+  `The server address has changed. Reload the page and check it before you enter your token.`
+- `css/settings.css`: `.pds-settings .pds-target { overflow-wrap: anywhere; }`.
+
+### A34 HTTPS is the default (amends §7, §11, A3, A23)
+- `ConfigService`: `public const KEY_ALLOW_HTTP = 'allow_http';` (IAppConfig bool, default false),
+  `public function allowHttp(): bool`, and `public static function isInsecureUrl(string $url): bool` with exactly the
+  rule of A3 (scheme `http` and host not `localhost`, `127.0.0.1`, `[::1]`). `isInsecureTransport()` =
+  `self::isInsecureUrl($this->getInternalUrl())`.
+- `saveAdmin(string $internalUrl, string $publicUrl, bool $allowLocal, array $groups, bool $allowHttp): void`:
+  after all other validation, if `isInsecureUrl(<normalized internal URL>)` and `!$allowHttp` →
+  `\InvalidArgumentException('http_not_confirmed')`; nothing is written. Otherwise additionally
+  `setValueBool(APP_ID, KEY_ALLOW_HTTP, $allowHttp && isInsecureUrl(<normalized internal URL>))`, so a confirmation
+  never outlives the HTTP address it was given for. The public URL is not checked (no token is sent to it).
+- `AdminController::save(string $internalUrl, string $publicUrl, bool $allowLocal, array $groups, bool $allowHttp = false)`:
+  exception message `http_not_confirmed` → 400 `code: http_not_confirmed`; any other → `invalid_settings` as before.
+- An existing HTTP configuration keeps working after the update (searches do not look at `allowHttp`); the notice of
+  A23 stays, and the next save needs the confirmation.
+- `AdminSettings` param `allowHttp` (bool). Template: placeholder of `#pds-internal-url` is
+  `https://paperless.example.org`. New `.pds-field` directly after the internal URL field:
+  `<input type="checkbox" id="pds-allow-http" name="allowHttp" class="checkbox" [checked] aria-describedby="pds-allow-http-help">`
+  `<label for="pds-allow-http">{t:Allow an unencrypted connection (HTTP)}</label>`
+  `<p id="pds-allow-http-help" class="pds-help">{t:Only needed when the internal address starts with http://. Tokens, search terms and results then cross the network in readable form.}</p>`
+- `js/admin.js`: payload gets `allowHttp`; a non-403 failure whose JSON body has `code === 'http_not_confirmed'` shows
+  `Please confirm the unencrypted connection (HTTP) or use an HTTPS address.`; an unparsable body is treated as `{}`.
+
+### A35 Which searches reach Paperless (amends §10, §11, §13)
+- `ConfigService`: `public const USER_KEY_AUTO_SEARCH = 'auto_search';`
+  `isAutoSearch(string $userId): bool` → `getUserValue($userId, APP_ID, USER_KEY_AUTO_SEARCH, '1') !== '0'` (default on, so
+  the update changes nothing); `setAutoSearch(string $userId, bool $on): void` → `setUserValue(..., $on ? '1' : '0')`;
+  `deleteAllUserValues(): void` → `$config->deleteAppFromAllUsers(APP_ID)`.
+  `deleteToken` leaves the setting alone.
+- `RemoveTokensOnUninstall::run`: after the loop and before `deleteApp`, call `$this->config->deleteAllUserValues()`.
+- `PaperlessSearchProvider`: `public const PREFIX = 'pl:';`. In step 4, after control characters are replaced and the
+  term is trimmed: if the term starts with `PREFIX` (ASCII case-insensitive), the search is *explicit* and the term
+  becomes the trimmed rest. Only one prefix is removed. If it is not explicit and `isAutoSearch($uid)` is false →
+  empty. Then the length check on the resulting term. The prefix works whether the switch is on or off and is never
+  sent to Paperless nor shown in the all-results entry. All of this happens before the rate limiter.
+- New route in `PersonalController`: `savePreferences(bool $autoSearch): JSONResponse`,
+  `#[FrontpageRoute(verb: 'POST', url: '/personal/preferences')]`, `#[NoAdminRequired]`,
+  `#[UserRateLimit(limit: 10, period: 60)]`, no password confirmation (it changes no credential). No user → 401
+  `not_logged_in`; user not in an allowed group → 403 `not_allowed`; else `setAutoSearch`, 200
+  `['status' => 'ok', 'autoSearch' => <bool>]`.
+- Personal template, after the token form (same branch):
+```
+<fieldset class="pds-group"><legend>{t:Search}</legend>
+  <div class="pds-field">
+    <input type="checkbox" id="pds-auto-search" class="checkbox" [checked] disabled aria-describedby="pds-auto-search-help">
+    <label for="pds-auto-search">{t:Ask Paperless on every search}</label>
+    <p id="pds-auto-search-help" class="pds-help">{t:On: everything you type into the Nextcloud search is also sent to Paperless. Off: only searches that start with “pl:” are sent, for example “pl: invoice”.}</p>
+    <span id="pds-search-status" class="pds-status" role="status"></span>
+  </div>
+</fieldset>
+```
+- `js/personal.js`: on `change` of `#pds-auto-search`: disable it, POST `{ autoSearch: <checked> }` to
+  `OC.generateUrl('/apps/paperless_direct_search/personal/preferences')`, show `Saved.` in `#pds-search-status`; on
+  any failure set the box back to its previous state and show `Saving failed.`; enable it again in every case.
+  Missing `#pds-auto-search` or `#pds-search-status` → this feature is skipped, the rest still works.
+
+### A36 One time budget per search (amends §10, A14, A19.2)
+- New class `lib/Service/Clock.php`, deliberately **not** final (tests replace it):
+  `class Clock { public function now(): float { return hrtime(true) / 1e9; } }` — monotonic seconds.
+- `PaperlessSearchProvider`: `public const SEARCH_BUDGET = 8;` (seconds, equal to `PaperlessClient::TIMEOUT`).
+  `$start = $clock->now()` immediately before `$client->search()`. Before **each** facet type: if
+  `$clock->now() - $start > SEARCH_BUDGET - PaperlessClient::FACET_TIMEOUT`, no further facet types are queried.
+  Because the document request is capped at 8 s and a facet request (2 s) only starts while it still fits, one search
+  never waits longer than 8 s for Paperless. Client signatures and timeouts are unchanged.
+
+### A37 Limit across all users (amends §9, §10)
+New class `lib/Service/SearchSlots.php`:
+```php
+final class SearchSlots {
+    public const SLOTS = 6;   // searches running at the same time, all users together
+    public const TTL = 15;    // seconds; frees the slot of a crashed request, longer than SEARCH_BUDGET
+    public function __construct(private ICacheFactory $cacheFactory) {}
+    public function acquire(): ?string;             // handle, or null: all slots busy
+    public function release(string $handle): void;
+}
+```
+- Cache: `createDistributed('paperless_direct_search_slots')`; if not an `IMemcache` or its `isAvailable()` is false,
+  `createLocal(...)` with the same prefix, used only if it is an `IMemcache`. Without an `IMemcache` → `acquire()` returns `''`
+  (cannot limit, as in A5) and `release('')` does nothing.
+- `acquire()`: `$id = bin2hex(random_bytes(8))`; for `$i` = 0..SLOTS-1: `$cache->add('slot' . $i, $id, TTL)` truthy →
+  return `$i . ':' . $id`. None free → `null`. Any `\Throwable` from the cache → `null` (fail closed, S9).
+- `release()`: only for a handle matching `/^([0-5]):([0-9a-f]{16})$/D`: `$cache->cad('slot' . $i, $id)`, so a slot taken over
+  after the TTL is never freed by its former owner. Any `\Throwable` is swallowed.
+- Provider: after `$rateLimiter->allow($uid)`: `$handle = $slots->acquire()`; `null` → empty, no request. Everything
+  that calls the client runs inside `try { … } finally { $slots->release($handle); }`.
+- `PaperlessSearchProvider` constructor:
+  `(ConfigService $config, PaperlessClient $client, RateLimiter $rateLimiter, SearchSlots $slots, Clock $clock, IGroupManager $groupManager, IL10N $l10n, IURLGenerator $urlGenerator)`.
+- `AdminSettings` constructor `(ConfigService $config, OCP\ICacheFactory $cacheFactory)`; param `cacheMissing` (bool) =
+  `!$cacheFactory->isAvailable() && !$cacheFactory->isLocalCacheAvailable()`. If true the admin template shows, after
+  the HTTP notice and before the form:
+  `<div class="pds-notice" role="alert"><span aria-hidden="true">⚠</span><p><strong>{t:No memory cache.}</strong> {t:Nextcloud has no memory cache (APCu or Redis). Without one, the limits on the number of searches do not work.}</p></div>`
+
+### A38 Translations (amends A16, A24)
+Same seven languages, format, registers and quoting rules. The example word after `pl:` is translated; `pl:` itself never is.
+Binding German values (one value = de and de_DE identical):
+
+| Source | de | de_DE |
+|---|---|---|
+| `This page needs JavaScript. Without it nothing can be saved.` | Diese Seite braucht JavaScript. Ohne JavaScript lässt sich nichts speichern. | |
+| `Your token and your searches are sent to this address:` | Dein Token und deine Suchbegriffe gehen an diese Adresse: | Ihr Token und Ihre Suchbegriffe gehen an diese Adresse: |
+| `This connection is not encrypted (HTTP). Anyone listening on the network can read your token and your searches.` | Diese Verbindung ist nicht verschlüsselt (HTTP). Wer im Netz mitlauscht, kann dein Token und deine Suchbegriffe lesen. | Diese Verbindung ist nicht verschlüsselt (HTTP). Wer im Netz mitlauscht, kann Ihr Token und Ihre Suchbegriffe lesen. |
+| `The token has all rights of its Paperless account. Recommended: use an account that may only view documents.` | Das Token hat alle Rechte seines Paperless-Kontos. Empfohlen: ein Konto, das Dokumente nur ansehen darf. | |
+| `The server address has changed. Reload the page and check it before you enter your token.` | Die Serveradresse hat sich geändert. Lade die Seite neu und prüfe die Adresse, bevor du dein Token eingibst. | Die Serveradresse hat sich geändert. Laden Sie die Seite neu und prüfen Sie die Adresse, bevor Sie Ihr Token eingeben. |
+| `Search` | Suche | |
+| `Ask Paperless on every search` | Paperless bei jeder Suche mitfragen | |
+| `On: everything you type into the Nextcloud search is also sent to Paperless. Off: only searches that start with “pl:” are sent, for example “pl: invoice”.` | An: Alles, was du in die Nextcloud-Suche eingibst, geht auch an Paperless. Aus: Nur Suchen, die mit „pl:“ beginnen, gehen an Paperless, zum Beispiel „pl: Rechnung“. | An: Alles, was Sie in die Nextcloud-Suche eingeben, geht auch an Paperless. Aus: Nur Suchen, die mit „pl:“ beginnen, gehen an Paperless, zum Beispiel „pl: Rechnung“. |
+| `Allow an unencrypted connection (HTTP)` | Unverschlüsselte Verbindung (HTTP) erlauben | |
+| `Only needed when the internal address starts with http://. Tokens, search terms and results then cross the network in readable form.` | Nur nötig, wenn die interne Adresse mit http:// beginnt. Tokens, Suchbegriffe und Treffer gehen dann lesbar durchs Netz. | |
+| `Please confirm the unencrypted connection (HTTP) or use an HTTPS address.` | Bitte bestätige die unverschlüsselte Verbindung (HTTP) oder nutze eine HTTPS-Adresse. | Bitte bestätigen Sie die unverschlüsselte Verbindung (HTTP) oder nutzen Sie eine HTTPS-Adresse. |
+| `No memory cache.` | Kein Zwischenspeicher. | |
+| `Nextcloud has no memory cache (APCu or Redis). Without one, the limits on the number of searches do not work.` | Nextcloud hat keinen Zwischenspeicher (APCu oder Redis). Ohne ihn wirken die Grenzen für die Zahl der Suchen nicht. | |
+
+### A39 Documentation
+- `docs/SECURITY.md`: section "Server-side requests" lists all four endpoints in a table (path, when, what is sent, what
+  comes back, time limit): documents 8 s (also used with `page_size=1` to test a token), the three facet endpoints
+  2 s each and only on result page 1; at most 8 s in total per search, DNS lookups not included. Says that every request
+  carries the token in the `Authorization` header and the search term in the query string, so web servers and proxies in
+  front of Nextcloud and Paperless may log search terms — check or shorten those logs. Describes: HTTPS default and the
+  confirmation, displayed target address and its check on save (A33), the form without JavaScript, the switch and the
+  `pl:` prefix (other Nextcloud search providers still receive the text typed, including the prefix), six slots across all
+  users, no limits without a memory cache and the notice for it, token test not counted against the slots (its own limit: 5 per
+  minute and user). Corrects every statement 0.3.0 makes wrong.
+- `README.md`: HTTPS example for the internal URL; rows for the HTTP confirmation; the switch and prefix under "Each user";
+  the recommendation of a view-only Paperless account; a sentence that documents are never stored in Nextcloud, while titles,
+  dates and excerpts of up to 240 characters pass through the Nextcloud server and are shown there.
+
+### A40 Layout (amends A17, A25)
+Added files: `lib/Service/Clock.php`, `lib/Service/SearchSlots.php`. One new route (A35). No other additions.
+
+### A41 Tests (amends §14) — required coverage for 0.3.0
+- Forms: `method="post"` on both; `#pds-token` without `name` and `value`; every element of A32 rendered `disabled`; noscript
+  text; scripts enable them (static scan) and only after the submit listener is registered.
+- Personal page: target shown escaped, `data-target`, notice only when insecure, `targetUrl` `''` when not allowed or not
+  configured. `saveToken`: wrong/empty/other-case target → 409, no request, nothing stored.
+- `saveAdmin`: HTTP without confirmation → `http_not_confirmed` and **no** write; with → stored true; HTTPS or loopback with
+  `allowHttp` true → stored false; existing HTTP config still searches; HTTP public URL needs no confirmation.
+- Prefix table: `pl: rechnung`, `PL:rechnung`, `  pl:   rechnung `, `pl:ab` (empty), `pl:` (empty), `pl: pl: abc` → `pl: abc`,
+  `plan` and `xpl: abc` are no prefix; each with the switch on and off; exact term sent; empty ones touch neither
+  rate limiter, slots nor client.
+- `savePreferences`: attributes, status codes, stored values. Uninstall removes all user values.
+- Budget with a fake clock: 0 s → three facet types; exactly 6 s used → still queried; just above 6 s → none; time
+  passing between types stops the later ones.
+- `SearchSlots`: six acquired, seventh `null`; release frees; a foreign or malformed handle frees nothing; TTL passed to
+  `add`; no memcache → `''`; NullCache-like cache never blocks; throwing cache → `null` / silent release. Provider: slot
+  released on success, on client failure and when a facet throws; busy → no request.
+- `AdminSettings` `cacheMissing` truth table; notice only when true.
+- l10n and static scans extended to the new strings, files, constants and the second personal route.
+- Existing tests that encode 0.2.x facts are updated, not deleted.
+
+### A42 Fixes after the independent security review of 0.3.0 — binding, override A31–A41 where they differ
+
+**A42.1 Share per user (A37).** `SearchSlots`: `public const USER_SLOTS = 3;`, `acquire(string $userId): ?string`. First a user
+slot: `add('u' . hash('sha256', $userId) . ':' . $u, $id, TTL)` for `$u` = 0..USER_SLOTS-1; none free → `null` without
+touching the shared slots. Then a shared slot as before; none free → free the user slot (`cad`) and return `null`. The handle
+carries everything `release(string $handle)` needs to free both with `cad`; format `<shared>:<u>:<sha256>:<id>`, strictly
+validated. `''` without a memory cache as before. Three, not fewer: while someone types, older searches still run and must
+not block the newest one.
+
+**A42.2 Confirmation belongs to one address (A34).** `js/admin.js`: an `input` event on `#pds-internal-url` unticks
+`#pds-allow-http`. Server side unchanged.
+
+**A42.3 The token is bound to the address that was checked (A33).** `ConfigService::saveToken(string $userId, string $token, string $url)`
+stores `hash('sha256', $url)`; the controller passes `$target`. If the setting changed meanwhile, `getToken` returns null
+(fail closed). `PersonalController::saveToken`: `string $target = ''`, so a missing value ends as `address_changed`.
+
+**A42.4 No casting of the switch (A35).** `savePreferences(mixed $autoSearch = null)`; not `is_bool` → 400
+`code: invalid_settings`, nothing stored (checked after user and group).
+
+**A42.5 Displayed address (A33).** `targetUrl` is `''` if `UrlValidator::normalize(getInternalUrl())` throws. The template then
+shows no address block, and saving ends as `address_changed`.
+
+**A42.6 Small.** `#pds-auto-search` gets `autocomplete="off"`. `.pds-settings .pds-actions` gets `margin-bottom: 20px`.
+
+**A42.7 Documentation.** `docs/SECURITY.md`: the admin page disables only its Save button; the per-user share (3 of 6)
+replaces the "not a fair share" sentence. `README.md` and `docs/SECURITY.md`: Nextcloud runs an app's uninstall step also when the app
+is **disabled** (`occ app:disable`, or automatically when a Nextcloud update finds it incompatible): all tokens and settings are
+then deleted and must be entered again. Do not disable the app for troubleshooting.
+
+**A42.8 Tests.** Cover A42.1–A42.6. The real-clock test sleeps 50 ms and asserts at least 0.03 s. `ScriptV3Test`: static checks
+that fail when `preventDefault()` is missing from a submit handler, when anything is enabled before the last handler is attached,
+when `target` is not taken from `form.dataset.target`, when the failure branches do not restore `!wanted`, or when the sent value
+is not the box's `checked`.

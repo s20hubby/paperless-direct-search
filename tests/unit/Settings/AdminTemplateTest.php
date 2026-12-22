@@ -22,6 +22,8 @@ final class AdminTemplateTest extends TestCase {
 			'allowLocal' => true,
 			'insecureTransport' => false,
 			'groups' => ['family', 'admins'],
+			'allowHttp' => false,
+			'cacheMissing' => false,
 		];
 	}
 
@@ -102,7 +104,7 @@ final class AdminTemplateTest extends TestCase {
 		$this->assertSame('internalUrl', $in->getAttribute('name'));
 		$this->assertSame(['pds-input'], R::classes($in));
 		$this->assertSame('2048', $in->getAttribute('maxlength'));
-		$this->assertSame('http://192.0.2.10:8000', $in->getAttribute('placeholder'));
+		$this->assertSame('https://paperless.example.org', $in->getAttribute('placeholder'));
 		$this->assertSame('http://192.0.2.10:8000', $in->getAttribute('value'));
 		$this->assertSame('pds-internal-url-help', $in->getAttribute('aria-describedby'));
 		$this->assertSame('false', $in->getAttribute('spellcheck'));
@@ -166,11 +168,11 @@ final class AdminTemplateTest extends TestCase {
 		$xp = self::xp();
 		$sets = R::find($xp, '//form/fieldset');
 		$this->assertCount(2, $sets);
-		foreach (['pds-internal-url', 'pds-public-url', 'pds-allow-local'] as $id) {
+		foreach (['pds-internal-url', 'pds-allow-http', 'pds-public-url', 'pds-allow-local'] as $id) {
 			$this->assertNotNull(R::one($xp, './/*[@id="' . $id . '"]', $sets[0]), '#' . $id . ' belongs to "Connection"');
 		}
 		$this->assertNotNull(R::one($xp, './/*[@id="pds-groups"]', $sets[1]), '#pds-groups belongs to "Access"');
-		foreach (['pds-internal-url-help', 'pds-public-url-help', 'pds-allow-local-help', 'pds-groups-help'] as $id) {
+		foreach (['pds-internal-url-help', 'pds-allow-http-help', 'pds-public-url-help', 'pds-allow-local-help', 'pds-groups-help'] as $id) {
 			$p = $this->el($xp, '//*[@id="' . $id . '"]', $id);
 			$this->assertSame('p', $p->nodeName);
 			$this->assertSame(['pds-help'], R::classes($p));
@@ -178,7 +180,7 @@ final class AdminTemplateTest extends TestCase {
 		foreach (R::find($xp, '//fieldset//div[' . R::cls('pds-field') . ']') as $field) {
 			$this->assertSame('div', $field->nodeName);
 		}
-		$this->assertCount(4, R::find($xp, '//div[' . R::cls('pds-field') . ']'));
+		$this->assertCount(5, R::find($xp, '//div[' . R::cls('pds-field') . ']'));
 	}
 
 	public function testEveryInputAndTextareaIsLabelledAndDescribedByAnExistingId(): void {
@@ -187,7 +189,7 @@ final class AdminTemplateTest extends TestCase {
 			$ids = array_map(static fn (\DOMElement $e) => $e->getAttribute('id'), R::find($xp, '//*[@id]'));
 			$this->assertSame(array_values(array_unique($ids)), $ids, 'ids are unique');
 			$controls = R::find($xp, '//input | //textarea');
-			$this->assertCount(4, $controls, 'three inputs and one textarea');
+			$this->assertCount(5, $controls, 'four inputs and one textarea');
 			foreach ($controls as $c) {
 				$id = $c->getAttribute('id');
 				$this->assertNotSame('', $id);
@@ -221,6 +223,9 @@ final class AdminTemplateTest extends TestCase {
 			'Paperless Direct Search',
 			'Search the full text of Paperless-ngx from Nextcloud. Results open in Paperless; nothing is copied.',
 			'Each person enters their own Paperless token in their personal settings.',
+			'This page needs JavaScript. Without it nothing can be saved.',
+			'Allow an unencrypted connection (HTTP)',
+			'Only needed when the internal address starts with http://. Tokens, search terms and results then cross the network in readable form.',
 			'Unencrypted connection.',
 			self::WARNING,
 			'Connection',
@@ -285,7 +290,7 @@ final class AdminTemplateTest extends TestCase {
 		$this->assertSame('http://a.example' . $evil, $this->el($xp, '//input[@id="pds-internal-url"]', 'internal input')->getAttribute('value'));
 		$this->assertSame('https://b.example' . $evil, $this->el($xp, '//input[@id="pds-public-url"]', 'public input')->getAttribute('value'));
 		$this->assertSame("g1" . $evil . "\n</textarea><script>alert(2)</script>", str_replace("\r", '', $this->el($xp, '//textarea[@id="pds-groups"]', 'groups')->textContent));
-		$this->assertSame(3, preg_match_all('/<input\b/i', $html), 'exactly the three inputs: the payload opened nothing');
+		$this->assertSame(4, preg_match_all('/<input\b/i', $html), 'exactly the four inputs: the payload opened nothing');
 	}
 
 	public function testRenderedPageHasNoSizeStyleScriptOrHandlers(): void {

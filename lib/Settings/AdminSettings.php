@@ -10,11 +10,15 @@ namespace OCA\PaperlessDirectSearch\Settings;
 use OCA\PaperlessDirectSearch\AppInfo\Application;
 use OCA\PaperlessDirectSearch\Service\ConfigService;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\ICacheFactory;
 use OCP\Settings\ISettings;
 use OCP\Util;
 
 final class AdminSettings implements ISettings {
-	public function __construct(private ConfigService $config) {
+	public function __construct(
+		private ConfigService $config,
+		private ICacheFactory $cacheFactory,
+	) {
 	}
 
 	public function getForm(): TemplateResponse {
@@ -25,6 +29,8 @@ final class AdminSettings implements ISettings {
 			'publicUrl' => $this->config->getPublicUrl(),
 			'allowLocal' => $this->config->allowLocal(),
 			'insecureTransport' => $this->config->isInsecureTransport(),
+			'allowHttp' => $this->config->allowHttp(),
+			'cacheMissing' => !$this->cacheFactory->isAvailable() && !$this->cacheFactory->isLocalCacheAvailable(),
 			'groups' => $this->config->getAllowedGroups(),
 		], '');
 	}

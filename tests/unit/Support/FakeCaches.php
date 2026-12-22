@@ -56,10 +56,17 @@ class FakeMemcache extends FakePlainCache implements IMemcache {
 	/** When not null, inc() returns this instead of the real counter. */
 	public mixed $incOverride = null;
 	public bool $useOverride = false;
+	/** @var list<array{0: string, 1: mixed}> every compare-and-delete */
+	public array $cads = [];
+	/** Called before every add(). */
+	public ?\Closure $onAdd = null;
 
 	public function add($key, $value, $ttl = 0) {
 		$this->calls[] = 'add';
 		$this->adds[] = [$key, $value, (int)$ttl];
+		if ($this->onAdd !== null) {
+			($this->onAdd)();
+		}
 		if (array_key_exists($key, $this->store)) {
 			return false;
 		}
@@ -89,6 +96,12 @@ class FakeMemcache extends FakePlainCache implements IMemcache {
 	}
 
 	public function cad($key, $old) {
+		$this->calls[] = 'cad';
+		$this->cads[] = [$key, $old];
+		if (array_key_exists($key, $this->store) && $this->store[$key] === $old) {
+			unset($this->store[$key]);
+			return true;
+		}
 		return false;
 	}
 
@@ -108,5 +121,45 @@ final class FakeUnavailableMemcache extends FakeMemcache {
 final class FakeUnavailablePlainCache extends FakePlainCache {
 	public static function isAvailable(): bool {
 		return false;
+	}
+}
+
+/** Behaves like Nextcloud's NullCache: add(), inc() and cad() answer true and store nothing. */
+final class FakeNullMemcache extends FakeMemcache {
+	public function add($key, $value, $ttl = 0) {
+		$this->calls[] = 'add';
+		$this->adds[] = [$key, $value, (int)$ttl];
+		return true;
+	}
+
+	public function inc($key, $step = 1) {
+		return true;
+	}
+
+	public function cad($key, $old) {
+		$this->calls[] = 'cad';
+		return true;
+	}
+}
+
+/** A memcache whose operations fail (lost connection, ...). */
+final class FakeThrowingMemcache extends FakeMemcache {
+	public ?\Throwable $addThrows = null;
+	public ?\Throwable $cadThrows = null;
+
+	public function add($key, $value, $ttl = 0) {
+		if ($this->addThrows !== null) {
+			$this->calls[] = 'add';
+			throw $this->addThrows;
+		}
+		return parent::add($key, $value, $ttl);
+	}
+
+	public function cad($key, $old) {
+		if ($this->cadThrows !== null) {
+			$this->calls[] = 'cad';
+			throw $this->cadThrows;
+		}
+		return parent::cad($key, $old);
 	}
 }

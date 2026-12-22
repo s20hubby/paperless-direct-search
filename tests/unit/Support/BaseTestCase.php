@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\PaperlessDirectSearch\Tests\Support;
 
 use OCA\PaperlessDirectSearch\Search\PaperlessSearchProvider;
+use OCA\PaperlessDirectSearch\Service\Clock;
+use OCA\PaperlessDirectSearch\Service\SearchSlots;
 use OCA\PaperlessDirectSearch\Service\ConfigService;
 use OCA\PaperlessDirectSearch\Service\PaperlessClient;
 use OCA\PaperlessDirectSearch\Service\RateLimiter;
@@ -78,6 +80,18 @@ abstract class BaseTestCase extends TestCase {
 	/** @var list<string> */
 	public array $cacheFactoryPrefixes = [];
 
+	/** IConfig::deleteAppFromAllUsers calls (app ids). @var list<string> */
+	public array $userWipes = [];
+	public ?\Closure $onUserWipe = null;
+
+	/** Caches handed to SearchSlots (0.3.0, A37). */
+	public ?ICache $slotCache = null;
+	public ?ICache $slotLocalCache = null;
+	/** @var list<array{0: string, 1: string}> [factory method, prefix] used by SearchSlots */
+	public array $slotFactoryCalls = [];
+	/** Instance of FakeClock once Service\Clock exists. */
+	public ?object $clock = null;
+
 	protected IAppConfig $appConfigMock;
 	protected IConfig $iConfigMock;
 	protected ICredentialsManager $credManagerMock;
@@ -102,6 +116,12 @@ abstract class BaseTestCase extends TestCase {
 		$this->cacheSets = [];
 		$this->cacheFactoryPrefixes = [];
 		$this->l10nCalls = [];
+		$this->userWipes = [];
+		$this->onUserWipe = null;
+		$this->slotCache = new FakeMemcache();
+		$this->slotLocalCache = new FakeMemcache();
+		$this->slotFactoryCalls = [];
+		$this->clock = null;
 		$this->buildConfigMocks();
 	}
 
@@ -140,6 +160,15 @@ abstract class BaseTestCase extends TestCase {
 		});
 		$cfg->method('deleteUserValue')->willReturnCallback(function ($u, $a, $k) {
 			unset($this->userValues[$u][$a][$k]);
+		});
+		$cfg->method('deleteAppFromAllUsers')->willReturnCallback(function ($app): void {
+			$this->userWipes[] = $app;
+			foreach (array_keys($this->userValues) as $u) {
+				unset($this->userValues[$u][$app]);
+			}
+			if ($this->onUserWipe !== null) {
+				($this->onUserWipe)();
+			}
 		});
 		foreach (['getSystemValue', 'getSystemValueBool', 'getSystemValueString', 'getSystemValueInt',
 			'setSystemValue', 'setSystemValues', 'deleteSystemValue', 'getAppValue', 'setAppValue'] as $m) {
@@ -343,7 +372,45 @@ abstract class BaseTestCase extends TestCase {
 		$gm = $this->groupManager();
 		$url = $this->createMock(IURLGenerator::class);
 		$url->method('imagePath')->willReturnCallback(fn (string $a, string $f) => 'IMG:' . $a . ':' . $f);
-		return new PaperlessSearchProvider($this->config(), $this->client(), $this->limiter(), $gm, $this->l10n(), $url);
+		if (!class_exists(SearchSlots::class) || !class_exists(Clock::class)) {
+			// Pre-0.3.0 constructor. Only reached when the new classes are missing: then the 0.3.0 tests
+			// (slots, budget, signature) fail on their own assertions, and the older behaviour stays testable.
+			return new PaperlessSearchProvider($this->config(), $this->client(), $this->limiter(), $gm, $this->l10n(), $url);
+		}
+		return new PaperlessSearchProvider($this->config(), $this->client(), $this->limiter(), $this->slots(), $this->clock(), $gm, $this->l10n(), $url);
+	}
+
+	// ---------------------------------------------------------------- 0.3.0
+
+	/** Fails (instead of erroring) when a 0.3.0 class or method does not exist. */
+	protected function needs(string $class, ?string $method = null): void {
+		if (!class_exists($class)) {
+			$this->fail('0.3.0: class missing: ' . $class);
+		}
+		if ($method !== null && !method_exists($class, $method)) {
+			$this->fail('0.3.0: method missing: ' . $class . '::' . $method);
+		}
+	}
+
+	protected function slots(): SearchSlots {
+		$this->needs(SearchSlots::class);
+		$factory = $this->createMock(ICacheFactory::class);
+		$factory->method('createDistributed')->willReturnCallback(function (string $p = ''): ICache {
+			$this->slotFactoryCalls[] = ['createDistributed', $p];
+			return $this->slotCache;
+		});
+		$factory->method('createLocal')->willReturnCallback(function (string $p = ''): ICache {
+			$this->slotFactoryCalls[] = ['createLocal', $p];
+			return $this->slotLocalCache;
+		});
+		return new SearchSlots($factory);
+	}
+
+	/** One fake clock per test; its public $t is the current monotonic time in seconds. */
+	protected function clock(): object {
+		$this->needs(Clock::class);
+		require_once __DIR__ . '/FakeClock.php';
+		return $this->clock ??= new FakeClock();
 	}
 
 	protected function user(string $uid = 'alice'): IUser {

@@ -12,6 +12,7 @@
 		not_configured: t('paperless_direct_search', 'An administrator has not configured Paperless yet.'),
 		unreachable: t('paperless_direct_search', 'Paperless could not be reached.'),
 		not_logged_in: t('paperless_direct_search', 'You are not logged in.'),
+		address_changed: t('paperless_direct_search', 'The server address has changed. Reload the page and check it before you enter your token.'),
 	};
 
 	const CONFIRM = t('paperless_direct_search', 'Please confirm your password: reload the page and try again.');
@@ -25,7 +26,7 @@
 		}
 	}
 
-	async function call(method, payload) {
+	async function call(method, payload, url = OC.generateUrl('/apps/paperless_direct_search/personal/token')) {
 		const options = {
 			method,
 			credentials: 'same-origin',
@@ -37,7 +38,7 @@
 		if (payload !== undefined) {
 			options.body = JSON.stringify(payload);
 		}
-		const response = await fetch(OC.generateUrl('/apps/paperless_direct_search/personal/token'), options);
+		const response = await fetch(url, options);
 		let body = {};
 		try {
 			body = await response.json();
@@ -106,12 +107,13 @@
 		form.addEventListener('submit', (event) => {
 			event.preventDefault();
 			const token = input.value;
+			const target = form.dataset.target || '';
 			input.value = '';
 			setReveal(false);
 			withConfirmation(async () => {
 				status.textContent = '';
 				try {
-					const result = await call('POST', { token });
+					const result = await call('POST', { token, target });
 					if (result.ok) {
 						setBadge('ok');
 						state.textContent = t('paperless_direct_search', 'A token is saved.');
@@ -151,6 +153,44 @@
 				status.textContent = t('paperless_direct_search', 'Removing failed.');
 			}
 		});
+
+		const autoSearch = document.getElementById('pds-auto-search');
+		const searchStatus = document.getElementById('pds-search-status');
+
+		if (autoSearch && searchStatus) {
+			autoSearch.addEventListener('change', async () => {
+				const wanted = autoSearch.checked;
+				autoSearch.disabled = true;
+				searchStatus.textContent = '';
+				try {
+					const url = OC.generateUrl('/apps/paperless_direct_search/personal/preferences');
+					const result = await call('POST', { autoSearch: wanted }, url);
+					if (result.ok) {
+						searchStatus.textContent = t('paperless_direct_search', 'Saved.');
+					} else {
+						autoSearch.checked = !wanted;
+						searchStatus.textContent = t('paperless_direct_search', 'Saving failed.');
+					}
+				} catch (e) {
+					autoSearch.checked = !wanted;
+					searchStatus.textContent = t('paperless_direct_search', 'Saving failed.');
+				} finally {
+					autoSearch.disabled = false;
+				}
+			});
+			autoSearch.disabled = false;
+		}
+
+		// Only now: every handler is attached, so nothing can be sent without them.
+		input.disabled = false;
+		del.disabled = false;
+		if (reveal) {
+			reveal.disabled = false;
+		}
+		const save = document.getElementById('pds-token-save');
+		if (save) {
+			save.disabled = false;
+		}
 	}
 
 	if (document.readyState === 'loading') {

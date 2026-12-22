@@ -31,6 +31,7 @@
 				publicUrl: document.getElementById('pds-public-url').value,
 				allowLocal: document.getElementById('pds-allow-local').checked,
 				groups,
+				allowHttp: document.getElementById('pds-allow-http').checked,
 			};
 			withConfirmation(async () => {
 				status.textContent = '';
@@ -49,13 +50,38 @@
 					} else if (response.status === 403) {
 						status.textContent = t('paperless_direct_search', 'Please confirm your password: reload the page and try again.');
 					} else {
-						status.textContent = t('paperless_direct_search', 'Invalid settings.');
+						let body = {};
+						try {
+							body = await response.json();
+						} catch (e) {
+							body = {};
+						}
+						if (body && body.code === 'http_not_confirmed') {
+							status.textContent = t('paperless_direct_search', 'Please confirm the unencrypted connection (HTTP) or use an HTTPS address.');
+						} else {
+							status.textContent = t('paperless_direct_search', 'Invalid settings.');
+						}
 					}
 				} catch (e) {
 					status.textContent = t('paperless_direct_search', 'Saving failed.');
 				}
 			});
 		});
+
+		// The HTTP confirmation belongs to one address: editing the address withdraws it.
+		const internalUrl = document.getElementById('pds-internal-url');
+		const allowHttp = document.getElementById('pds-allow-http');
+		if (internalUrl && allowHttp) {
+			internalUrl.addEventListener('input', () => {
+				allowHttp.checked = false;
+			});
+		}
+
+		// Only now: without the submit handler nothing may be sent.
+		const save = document.getElementById('pds-admin-save');
+		if (save) {
+			save.disabled = false;
+		}
 	}
 
 	if (document.readyState === 'loading') {

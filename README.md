@@ -3,6 +3,9 @@
 Search your [Paperless-ngx](https://docs.paperless-ngx.com/) archive from Nextcloud's search bar.
 Each hit opens the document **in Paperless**. Nothing is copied into Nextcloud.
 
+Documents are never stored in Nextcloud. Titles, dates and excerpts of up to 240 characters do pass
+through the Nextcloud server and are shown there.
+
 - Full-text search through Paperless' own index (titles, OCR text, Paperless query syntax).
 - Every user stores their own Paperless API token, so everyone finds exactly what they may see
   in Paperless.
@@ -43,20 +46,34 @@ is newer than the one it has registered; the web interface may not offer the upg
 and stored tokens are kept. Removing the app with `occ app:remove paperless_direct_search`
 deletes all stored tokens.
 
+Nextcloud runs an app's uninstall step also when the app is **disabled** (`occ app:disable`, or
+automatically when a Nextcloud update finds it incompatible): all tokens and settings are then
+deleted and must be entered again. Do not disable the app for troubleshooting.
+
 ## Configure
 
 **Admin** — *Administration settings → Additional settings → Paperless Direct Search*:
 
 | Setting | Example | Meaning |
 |---|---|---|
-| Internal URL | `http://192.0.2.10:8000` | Used by the Nextcloud server for the API. Tokens are bound to it. |
+| Internal URL | `https://paperless.lan.example.org` | Used by the Nextcloud server for the API. Tokens are bound to it. |
+| Allow an unencrypted connection (HTTP) | off | Has to be ticked to save an internal URL that starts with `http://` (not needed for `localhost`). Tokens, search terms and results then cross the network readable. |
 | Public URL | `https://paperless.example.org` | Used for links in search results. Empty = internal URL. |
-| Paperless runs in my local network | on | Lets Nextcloud reach a private address — for this URL only. |
+| Allow this server to contact a local network address | on | Lets Nextcloud reach a private address — for this URL only. |
 | Allowed Nextcloud groups | `family` | Only members may search. Empty = everyone with a token. Paperless permissions still apply. |
 
 **Each user** — *Personal settings → Additional settings → Paperless Direct Search*: paste your
 Paperless API token (Paperless → *My Profile* → *API Auth Token*). The token is tested before it is
-saved and can never be displayed again.
+saved and can never be displayed again. The page shows the address the token and the searches are
+sent to; check it before you enter the token.
+
+The token has all rights of its Paperless account. Recommended: use a Paperless account that may
+only view documents.
+
+By default every search in Nextcloud is also sent to Paperless. Switch off *Ask Paperless on every
+search* and only searches that start with `pl:` are sent, for example `pl: invoice`. The prefix
+also works while the switch is on. Other Nextcloud search providers still receive the text you
+typed, including the prefix.
 
 The settings pages (since 0.2.1) use large, grouped input fields with a short help text under each. The
 personal page has an info button next to the token field that explains where to find the token in

@@ -9,10 +9,12 @@ namespace OCA\PaperlessDirectSearch\Search;
 
 use OCA\PaperlessDirectSearch\AppInfo\Application;
 use OCA\PaperlessDirectSearch\Model\Facet;
+use OCA\PaperlessDirectSearch\Service\Clock;
 use OCA\PaperlessDirectSearch\Service\ConfigService;
 use OCA\PaperlessDirectSearch\Service\PaperlessClient;
 use OCA\PaperlessDirectSearch\Service\PaperlessException;
 use OCA\PaperlessDirectSearch\Service\RateLimiter;
+use OCA\PaperlessDirectSearch\Service\SearchSlots;
 use OCA\PaperlessDirectSearch\Service\TextSanitizer;
 use OCP\IGroupManager;
 use OCP\IL10N;
@@ -33,11 +35,15 @@ final class PaperlessSearchProvider implements IProvider {
 	public const NAME_MAX = 100;
 	public const MAX_FACETS = 5;
 	public const TERM_DISPLAY_MAX = 60;
+	public const PREFIX = 'pl:';
+	public const SEARCH_BUDGET = 8;
 
 	public function __construct(
 		private ConfigService $config,
 		private PaperlessClient $client,
 		private RateLimiter $rateLimiter,
+		private SearchSlots $slots,
+		private Clock $clock,
 		private IGroupManager $groupManager,
 		private IL10N $l10n,
 		private IURLGenerator $urlGenerator,
@@ -88,6 +94,12 @@ final class PaperlessSearchProvider implements IProvider {
 			return $empty;
 		}
 		$term = trim($term);
+		if (strncasecmp($term, self::PREFIX, strlen(self::PREFIX)) === 0) {
+			// Explicit search: the prefix is removed once and never leaves this server.
+			$term = trim(substr($term, strlen(self::PREFIX)));
+		} elseif (!$this->config->isAutoSearch($uid)) {
+			return $empty;
+		}
 		$length = mb_strlen($term, 'UTF-8');
 		if ($length < self::MIN_TERM_LENGTH || $length > self::MAX_TERM_LENGTH) {
 			return $empty;
@@ -113,63 +125,76 @@ final class PaperlessSearchProvider implements IProvider {
 			return $empty;
 		}
 
-		try {
-			$page = $this->client->search($token, $term, $pageNumber, $limit);
-		} catch (\Throwable) {
+		$handle = $this->slots->acquire($uid);
+		if ($handle === null) {
 			return $empty;
 		}
-
-		$base = $this->config->getLinkBaseUrl();
-		$icon = $this->urlGenerator->imagePath(Application::APP_ID, 'app.svg');
-		$entries = [];
-		foreach ($page->hits as $hit) {
-			if ($hit->excerpt !== '' && $hit->created !== null) {
-				$subline = $hit->created . ' · ' . $hit->excerpt;
-			} elseif ($hit->excerpt !== '') {
-				$subline = $hit->excerpt;
-			} else {
-				$subline = $hit->created ?? '';
+		try {
+			$start = $this->clock->now();
+			try {
+				$page = $this->client->search($token, $term, $pageNumber, $limit);
+			} catch (\Throwable) {
+				return $empty;
 			}
-			$entries[] = new SearchResultEntry(
-				'',
-				$hit->title,
-				$subline,
-				$base . '/documents/' . $hit->id . '/details',
-				$icon,
-				false,
-			);
-		}
 
-		if ($pageNumber === 1 && $base !== '') {
-			$facetEntries = [];
-			foreach ($this->collectFacets($token, $term) as $facet) {
-				$facetEntries[] = $this->facetEntry($facet, $base, $icon);
-			}
-			if ($page->hits !== []) {
+			$base = $this->config->getLinkBaseUrl();
+			$icon = $this->urlGenerator->imagePath(Application::APP_ID, 'app.svg');
+			$entries = [];
+			foreach ($page->hits as $hit) {
+				if ($hit->excerpt !== '' && $hit->created !== null) {
+					$subline = $hit->created . ' · ' . $hit->excerpt;
+				} elseif ($hit->excerpt !== '') {
+					$subline = $hit->excerpt;
+				} else {
+					$subline = $hit->created ?? '';
+				}
 				$entries[] = new SearchResultEntry(
 					'',
-					$this->l10n->t('All results for “%s” in Paperless', [TextSanitizer::toPlain($term, self::TERM_DISPLAY_MAX)]),
-					$this->l10n->t('Open the full result list in Paperless'),
-					$base . '/documents?query=' . rawurlencode($term),
+					$hit->title,
+					$subline,
+					$base . '/documents/' . $hit->id . '/details',
 					$icon,
 					false,
 				);
 			}
-			$entries = array_merge($facetEntries, $entries);
-		}
 
-		if ($page->hasMore && $pageNumber < self::MAX_PAGE) {
-			return SearchResult::paginated($this->getName(), $entries, $pageNumber + 1);
+			if ($pageNumber === 1 && $base !== '') {
+				$facetEntries = [];
+				foreach ($this->collectFacets($token, $term, $start) as $facet) {
+					$facetEntries[] = $this->facetEntry($facet, $base, $icon);
+				}
+				if ($page->hits !== []) {
+					$entries[] = new SearchResultEntry(
+						'',
+						$this->l10n->t('All results for “%s” in Paperless', [TextSanitizer::toPlain($term, self::TERM_DISPLAY_MAX)]),
+						$this->l10n->t('Open the full result list in Paperless'),
+						$base . '/documents?query=' . rawurlencode($term),
+						$icon,
+						false,
+					);
+				}
+				$entries = array_merge($facetEntries, $entries);
+			}
+
+			if ($page->hasMore && $pageNumber < self::MAX_PAGE) {
+				return SearchResult::paginated($this->getName(), $entries, $pageNumber + 1);
+			}
+			return SearchResult::complete($this->getName(), $entries);
+		} finally {
+			$this->slots->release($handle);
 		}
-		return SearchResult::complete($this->getName(), $entries);
 	}
 
 	/**
 	 * @return list<Facet>
 	 */
-	private function collectFacets(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $term): array {
+	private function collectFacets(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $term, float $start): array {
 		$facets = [];
 		foreach (Facet::TYPES as $type) {
+			// A facet request only starts while its timeout still fits into the budget.
+			if ($this->clock->now() - $start > self::SEARCH_BUDGET - PaperlessClient::FACET_TIMEOUT) {
+				break;
+			}
 			try {
 				foreach ($this->client->findFacets($token, $term, $type) as $facet) {
 					$facets[] = $facet;

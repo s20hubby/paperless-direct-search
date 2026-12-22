@@ -122,6 +122,20 @@ final class L10nTest extends TestCase {
 		['Allowed Nextcloud groups', 'Erlaubte Nextcloud-Gruppen', null],
 		['What someone can see in Paperless is still decided by the permissions in Paperless.', 'Was jemand in Paperless sieht, bestimmen weiterhin die Rechte in Paperless.', null],
 		['One group ID per line, as shown under Accounts. Empty = everyone may search.', 'Eine Gruppen-ID pro Zeile, wie unter Konten angezeigt. Leer = alle dürfen suchen.', null],
+		// ---- A38 (new in 0.3.0)
+		['This page needs JavaScript. Without it nothing can be saved.', 'Diese Seite braucht JavaScript. Ohne JavaScript lässt sich nichts speichern.', null],
+		['Your token and your searches are sent to this address:', 'Dein Token und deine Suchbegriffe gehen an diese Adresse:', 'Ihr Token und Ihre Suchbegriffe gehen an diese Adresse:'],
+		['This connection is not encrypted (HTTP). Anyone listening on the network can read your token and your searches.', 'Diese Verbindung ist nicht verschlüsselt (HTTP). Wer im Netz mitlauscht, kann dein Token und deine Suchbegriffe lesen.', 'Diese Verbindung ist nicht verschlüsselt (HTTP). Wer im Netz mitlauscht, kann Ihr Token und Ihre Suchbegriffe lesen.'],
+		['The token has all rights of its Paperless account. Recommended: use an account that may only view documents.', 'Das Token hat alle Rechte seines Paperless-Kontos. Empfohlen: ein Konto, das Dokumente nur ansehen darf.', null],
+		['The server address has changed. Reload the page and check it before you enter your token.', 'Die Serveradresse hat sich geändert. Lade die Seite neu und prüfe die Adresse, bevor du dein Token eingibst.', 'Die Serveradresse hat sich geändert. Laden Sie die Seite neu und prüfen Sie die Adresse, bevor Sie Ihr Token eingeben.'],
+		['Search', 'Suche', null],
+		['Ask Paperless on every search', 'Paperless bei jeder Suche mitfragen', null],
+		['On: everything you type into the Nextcloud search is also sent to Paperless. Off: only searches that start with “pl:” are sent, for example “pl: invoice”.', 'An: Alles, was du in die Nextcloud-Suche eingibst, geht auch an Paperless. Aus: Nur Suchen, die mit „pl:“ beginnen, gehen an Paperless, zum Beispiel „pl: Rechnung“.', 'An: Alles, was Sie in die Nextcloud-Suche eingeben, geht auch an Paperless. Aus: Nur Suchen, die mit „pl:“ beginnen, gehen an Paperless, zum Beispiel „pl: Rechnung“.'],
+		['Allow an unencrypted connection (HTTP)', 'Unverschlüsselte Verbindung (HTTP) erlauben', null],
+		['Only needed when the internal address starts with http://. Tokens, search terms and results then cross the network in readable form.', 'Nur nötig, wenn die interne Adresse mit http:// beginnt. Tokens, Suchbegriffe und Treffer gehen dann lesbar durchs Netz.', null],
+		['Please confirm the unencrypted connection (HTTP) or use an HTTPS address.', 'Bitte bestätige die unverschlüsselte Verbindung (HTTP) oder nutze eine HTTPS-Adresse.', 'Bitte bestätigen Sie die unverschlüsselte Verbindung (HTTP) oder nutzen Sie eine HTTPS-Adresse.'],
+		['No memory cache.', 'Kein Zwischenspeicher.', null],
+		['Nextcloud has no memory cache (APCu or Redis). Without one, the limits on the number of searches do not work.', 'Nextcloud hat keinen Zwischenspeicher (APCu oder Redis). Ohne ihn wirken die Grenzen für die Zahl der Suchen nicht.', null],
 	];
 
 	/** The one German value whose "Sie" is the pronoun for "die Adresse", not the formal address. */
@@ -370,7 +384,10 @@ final class L10nTest extends TestCase {
 		$this->assertArrayHasKey('Hide token', $found, 'personal.js (0.2.1)');
 		$this->assertArrayHasKey(self::K_REGEN, $found, 'personal template (0.2.1), with typographic quotes');
 		$this->assertArrayNotHasKey('Where do I create a token?', $found, 'removed in 0.2.1');
-		$this->assertGreaterThanOrEqual(55, count($found));
+		foreach (['Search', 'No memory cache.', 'Please confirm the unencrypted connection (HTTP) or use an HTTPS address.', 'The server address has changed. Reload the page and check it before you enter your token.', 'This page needs JavaScript. Without it nothing can be saved.'] as $new) {
+			$this->assertArrayHasKey($new, $found, '0.3.0: ' . $new);
+		}
+		$this->assertGreaterThanOrEqual(68, count($found));
 	}
 
 	#[DataProvider('langs')]
@@ -535,7 +552,9 @@ final class L10nTest extends TestCase {
 
 	public function testDeDeUsesSieWhereTheNewStringsAddressTheUser(): void {
 		$deDe = self::json('de_DE');
-		foreach (['Open Paperless and sign in.', self::K_PROFILE, self::K_TOKEN, self::K_REGEN, 'For your safety the field stays empty even when a token is saved.', 'How to find your token'] as $key) {
+		foreach (['Open Paperless and sign in.', self::K_PROFILE, self::K_TOKEN, self::K_REGEN, 'For your safety the field stays empty even when a token is saved.', 'How to find your token',
+			'Your token and your searches are sent to this address:', 'The server address has changed. Reload the page and check it before you enter your token.',
+			'Please confirm the unencrypted connection (HTTP) or use an HTTPS address.'] as $key) {
 			$this->assertArrayHasKey($key, $deDe, 'de_DE: ' . $key);
 			$this->assertMatchesRegularExpression('/\b(Sie|Ihr|Ihre|Ihren|Ihnen|Ihrem|Ihrer)\b/u', (string)$deDe[$key], 'de_DE: ' . $key);
 		}
@@ -558,6 +577,21 @@ final class L10nTest extends TestCase {
 		}
 		$this->assertArrayHasKey('Open Paperless and sign in.', self::json('fr'));
 		$this->assertMatchesRegularExpression('/\bvous\b/iu', (string)(self::json('fr')['Open Paperless and sign in.'] ?? ''), 'fr addresses the user with "vous"');
+	}
+
+	/** A38: "pl:" is never translated, the example word after it is. */
+	#[DataProvider('langs')]
+	public function testThePrefixStaysAndTheExampleWordIsTranslated(string $lang): void {
+		$key = 'On: everything you type into the Nextcloud search is also sent to Paperless. Off: only searches that start with “pl:” are sent, for example “pl: invoice”.';
+		foreach ([self::json($lang), self::js($lang)] as $map) {
+			$this->assertArrayHasKey($key, $map, $lang);
+			$value = (string)$map[$key];
+			$this->assertSame(2, substr_count($value, 'pl:'), $lang . ': "pl:" twice, untranslated');
+			$this->assertDoesNotMatchRegularExpression('/pl:[\s\x{00A0}]*invoice/iu', $value, $lang . ': translate the example word');
+			$this->assertMatchesRegularExpression('/pl: \p{L}{3,}/u', $value, $lang . ': an example "pl: <word>"');
+		}
+		$http = 'Only needed when the internal address starts with http://. Tokens, search terms and results then cross the network in readable form.';
+		$this->assertStringContainsString('http://', (string)(self::json($lang)[$http] ?? ''), $lang);
 	}
 
 	// ----------------------------------------------------- the German binding
@@ -614,6 +648,6 @@ final class L10nTest extends TestCase {
 		sort($differing);
 		sort($marked);
 		$this->assertSame($marked, $differing);
-		$this->assertCount(12, $marked, 'twelve rows differ between informal and formal German (six of A16, six of A24)');
+		$this->assertCount(17, $marked, 'seventeen rows differ between informal and formal German (six of A16, six of A24, five of A38)');
 	}
 }

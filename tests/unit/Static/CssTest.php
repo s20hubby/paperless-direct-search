@@ -449,6 +449,7 @@ final class CssTest extends TestCase {
 		$this->assertDecl($a, 'flex-wrap', '/^wrap$/', '.pds-actions');
 		$this->assertDecl($a, 'align-items', '/^center$/', '.pds-actions');
 		$this->assertPx($a, 'gap', 10, '.pds-actions');
+		$this->assertPx($a, 'margin-bottom', 20, '.pds-actions');
 		$this->assertPx(self::decls('.pds-settings .pds-status'), 'font-size', 14, '.pds-status');
 		$this->assertDecl(self::decls('.pds-settings .pds-danger'), 'color', '/--color-error/', '.pds-danger');
 		$o = self::decls('.pds-settings .pds-optional');
@@ -459,6 +460,11 @@ final class CssTest extends TestCase {
 		$this->assertPx($c, 'gap', 10, '.pds-check');
 		$this->assertDecl($c, 'align-items', '/^flex-start$/', '.pds-check');
 		$this->assertPx($c, 'max-width', 600, '.pds-check');
+	}
+
+	/** 0.3.0 A33: a long target address wraps. */
+	public function testTargetAddressWraps(): void {
+		$this->assertDecl(self::decls('.pds-settings .pds-target'), 'overflow-wrap', '/^anywhere$/', '.pds-target');
 	}
 
 	public function testNotice(): void {
@@ -485,7 +491,7 @@ final class CssTest extends TestCase {
 			}
 		}
 		foreach ([['needsRenewal' => true, 'hasToken' => true], ['hasToken' => true], []] as $over) {
-			$html = R::render('templates/personal.php', $over + ['allowed' => true, 'configured' => true, 'hasToken' => false, 'needsRenewal' => false, 'linkBase' => '']);
+			$html = R::render('templates/personal.php', $over + ['allowed' => true, 'configured' => true, 'hasToken' => false, 'needsRenewal' => false, 'linkBase' => '', 'targetUrl' => 'https://paperless.example.org', 'insecureTransport' => true, 'autoSearch' => true]);
 			preg_match_all('/class="([^"]*)"/', $html, $m);
 			foreach ($m[1] as $attr) {
 				foreach (preg_split('/\s+/', $attr) ?: [] as $c) {

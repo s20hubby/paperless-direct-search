@@ -72,18 +72,18 @@ final class TemplateHygieneTest extends TestCase {
 
 	public function testAdminTemplateAttributesStayLiteral(): void {
 		$src = self::read('templates/admin.php');
-		foreach (['internalUrl', 'publicUrl', 'allowLocal', 'groups', 'insecureTransport'] as $k) {
+		foreach (['internalUrl', 'publicUrl', 'allowLocal', 'groups', 'insecureTransport', 'allowHttp', 'cacheMissing'] as $k) {
 			$this->assertMatchesRegularExpression('/\$_\[\s*[\'"]' . $k . '[\'"]\s*\]/', $src, 'admin.php uses $_[\'' . $k . '\']');
 		}
-		$this->assertDoesNotMatchRegularExpression('/\$_\[\s*[\'"](?!internalUrl|publicUrl|allowLocal|groups|insecureTransport)[a-zA-Z]+[\'"]\s*\]/', $src, 'no other parameters');
+		$this->assertDoesNotMatchRegularExpression('/\$_\[\s*[\'"](?!internalUrl|publicUrl|allowLocal|groups|insecureTransport|allowHttp|cacheMissing)[a-zA-Z]+[\'"]\s*\]/', $src, 'no other parameters');
 	}
 
-	public function testPersonalTemplateUsesOnlyItsFiveParameters(): void {
+	public function testPersonalTemplateUsesOnlyItsParameters(): void {
 		$src = self::read('templates/personal.php');
 		preg_match_all('/\$_\[\s*[\'"]([a-zA-Z]+)[\'"]\s*\]/', $src, $m);
 		$used = array_values(array_unique($m[1]));
 		sort($used);
-		$this->assertSame(['allowed', 'configured', 'hasToken', 'needsRenewal'], $used, 'A29: linkBase is passed but no longer printed');
+		$this->assertSame(['allowed', 'autoSearch', 'configured', 'hasToken', 'insecureTransport', 'needsRenewal', 'targetUrl'], $used, 'A29: linkBase is passed but no longer printed');
 		$this->assertDoesNotMatchRegularExpression('/\$token\b/', $src);
 	}
 
@@ -127,7 +127,7 @@ final class TemplateHygieneTest extends TestCase {
 
 	/** @return list<string> the raw <svg>…</svg> blocks of the rendered personal page */
 	private static function svgs(): array {
-		$html = R::render('templates/personal.php', ['allowed' => true, 'configured' => true, 'hasToken' => false, 'needsRenewal' => false, 'linkBase' => 'https://paperless.example.org']);
+		$html = R::render('templates/personal.php', ['allowed' => true, 'configured' => true, 'hasToken' => false, 'needsRenewal' => false, 'linkBase' => 'https://paperless.example.org', 'targetUrl' => 'https://paperless.example.org', 'insecureTransport' => false, 'autoSearch' => true]);
 		preg_match_all('#<svg\b.*?</svg>#is', $html, $m);
 		return $m[0];
 	}
@@ -177,7 +177,7 @@ final class TemplateHygieneTest extends TestCase {
 	}
 
 	public function testInfoIconSitsInTheHelpToggleAndEyeInTheRevealButton(): void {
-		$html = R::render('templates/personal.php', ['allowed' => true, 'configured' => true, 'hasToken' => false, 'needsRenewal' => false, 'linkBase' => '']);
+		$html = R::render('templates/personal.php', ['allowed' => true, 'configured' => true, 'hasToken' => false, 'needsRenewal' => false, 'linkBase' => '', 'targetUrl' => 'https://paperless.example.org', 'insecureTransport' => false, 'autoSearch' => true]);
 		$xp = R::xpath($html);
 		$this->assertCount(1, R::find($xp, '//button[@id="pds-help-toggle"]//svg'));
 		$this->assertCount(1, R::find($xp, '//button[@id="pds-token-reveal"]//svg'));

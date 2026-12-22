@@ -31,11 +31,12 @@ final class AdminController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/admin/settings')]
 	#[PasswordConfirmationRequired(strict: false)]
 	#[UserRateLimit(limit: 10, period: 60)]
-	public function save(string $internalUrl, string $publicUrl, bool $allowLocal, array $groups): JSONResponse {
+	public function save(string $internalUrl, string $publicUrl, bool $allowLocal, array $groups, bool $allowHttp = false): JSONResponse {
 		try {
-			$this->config->saveAdmin($internalUrl, $publicUrl, $allowLocal, $groups);
-		} catch (\InvalidArgumentException) {
-			return new JSONResponse(['status' => 'error', 'code' => 'invalid_settings'], Http::STATUS_BAD_REQUEST);
+			$this->config->saveAdmin($internalUrl, $publicUrl, $allowLocal, $groups, $allowHttp);
+		} catch (\InvalidArgumentException $e) {
+			$code = $e->getMessage() === 'http_not_confirmed' ? 'http_not_confirmed' : 'invalid_settings';
+			return new JSONResponse(['status' => 'error', 'code' => $code], Http::STATUS_BAD_REQUEST);
 		}
 		return new JSONResponse(['status' => 'ok']);
 	}

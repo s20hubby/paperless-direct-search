@@ -34,6 +34,7 @@ final class RemoveTokensOnUninstall implements IRepairStep {
 				$this->config->deleteToken($uid);
 			}
 		});
+		$this->config->deleteAllUserValues();
 		$this->appConfig->deleteApp(Application::APP_ID);
 	}
 }

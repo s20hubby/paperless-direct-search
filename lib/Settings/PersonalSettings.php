@@ -9,6 +9,7 @@ namespace OCA\PaperlessDirectSearch\Settings;
 
 use OCA\PaperlessDirectSearch\AppInfo\Application;
 use OCA\PaperlessDirectSearch\Service\ConfigService;
+use OCA\PaperlessDirectSearch\Service\UrlValidator;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IGroupManager;
 use OCP\IUserSession;
@@ -38,13 +39,31 @@ final class PersonalSettings implements ISettings {
 				}
 			}
 		}
+		$configured = $this->config->isConfigured();
+		$showTarget = $allowed && $configured;
 		return new TemplateResponse(Application::APP_ID, 'personal', [
 			'allowed' => $allowed,
-			'configured' => $this->config->isConfigured(),
+			'configured' => $configured,
 			'hasToken' => $uid !== null && $this->config->hasToken($uid),
 			'needsRenewal' => $uid !== null && $this->config->tokenNeedsRenewal($uid),
 			'linkBase' => $this->config->getLinkBaseUrl(),
+			'targetUrl' => $showTarget ? $this->targetUrl() : '',
+			'insecureTransport' => $showTarget && $this->config->isInsecureTransport(),
+			'autoSearch' => $uid === null || $this->config->isAutoSearch($uid),
 		], '');
+	}
+
+	/**
+	 * The stored address, or '' if it is not one that may be shown (written around saveAdmin()).
+	 */
+	private function targetUrl(): string {
+		$url = $this->config->getInternalUrl();
+		try {
+			UrlValidator::normalize($url);
+		} catch (\InvalidArgumentException) {
+			return '';
+		}
+		return $url;
 	}
 
 	public function getSection(): string {
