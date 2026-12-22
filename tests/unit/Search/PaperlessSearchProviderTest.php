@@ -78,6 +78,14 @@ final class PaperlessSearchProviderTest extends BaseTestCase {
 		$this->assertSame([], $this->cacheSets);
 	}
 
+	public function testInvalidPublicUrlIsEmptyWithoutAnyRequestOrRateLimitUse(): void {
+		// Written around saveAdmin(): no usable link base, so no hit could be opened and nothing is requested.
+		$this->configure(self::INTERNAL, 'javascript:alert(1)');
+		$this->assertEmptyResult($this->doSearch());
+		$this->assertSame([], $this->requests);
+		$this->assertSame([], $this->cacheSets);
+	}
+
 	public function testGroupRestrictionNotMember(): void {
 		$this->configure(self::INTERNAL, '', false, ['family', 'admins']);
 		$this->userGroups['alice'] = ['other'];
