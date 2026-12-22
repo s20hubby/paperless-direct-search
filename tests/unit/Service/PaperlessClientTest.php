@@ -175,6 +175,30 @@ final class PaperlessClientTest extends BaseTestCase {
 
 	// ------------------------------------------------------ pre-flight checks
 
+	#[DataProvider('invalidStoredUrls')]
+	public function testInvalidStoredUrlMakesNoRequest(string $stored): void {
+		// Written around saveAdmin() (occ, database): never requested, the token never leaves.
+		$this->configure($stored);
+		$this->respondHits(0);
+		$this->assertReason('not_configured', fn () => $this->search());
+		$this->assertReason('not_configured', fn () => $this->client()->testToken(self::TOKEN));
+		$this->assertReason('not_configured', fn () => $this->client()->findFacets(self::TOKEN, 'rechnung', 'tag'));
+		$this->assertSame([], $this->requests);
+		$this->assertSame([], $this->logger->records, 'no request was made, nothing is logged');
+	}
+
+	public static function invalidStoredUrls(): array {
+		return [
+			'other scheme' => ['ftp://192.0.2.10'],
+			'credentials' => ['http://user:pass@192.0.2.10:8000'],
+			'query' => ['http://192.0.2.10:8000/?next=1'],
+			'fragment' => ['http://192.0.2.10:8000/#x'],
+			'numeric host shorthand' => ['http://2130706433'],
+			'path traversal' => ['http://192.0.2.10:8000/../x'],
+			'no scheme' => ['192.0.2.10:8000'],
+		];
+	}
+
 	public function testNotConfiguredMakesNoRequest(): void {
 		$this->configure('');
 		$this->respondHits(0);

@@ -165,7 +165,14 @@ final class PaperlessClient {
 		if (!TokenValidator::isValid($token)) {
 			throw new PaperlessException('unauthorized');
 		}
-		$url = $this->config->getInternalUrl() . self::ENDPOINTS[$endpoint];
+		$base = $this->config->getInternalUrl();
+		// Re-validate on read, so a value written around saveAdmin() (occ, database) is never requested.
+		try {
+			UrlValidator::normalize($base);
+		} catch (\InvalidArgumentException) {
+			throw new PaperlessException('not_configured');
+		}
+		$url = $base . self::ENDPOINTS[$endpoint];
 		$tooLarge = false;
 		$options = [
 			'headers' => [
