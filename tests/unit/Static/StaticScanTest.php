@@ -434,7 +434,7 @@ final class StaticScanTest extends TestCase {
 		$this->assertMatchesRegularExpression('/^agpl/i', trim((string)$x->licence));
 		$this->assertCount(1, $x->author);
 		$this->assertSame('s20hubby', trim((string)$x->author[0]));
-		$this->assertSame('0.3.0', trim((string)$x->version), 'spec A31');
+		$this->assertSame('0.3.1', trim((string)$x->version), 'spec A45');
 
 		$nc = $x->dependencies->nextcloud;
 		$this->assertSame('32', (string)$nc['min-version']);

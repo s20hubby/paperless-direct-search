@@ -56,6 +56,14 @@ final class DocsTest extends TestCase {
 		$this->assertStringNotContainsString('requests exactly one URL', $md);
 	}
 
+	/** Spec A45: the App Store shows the section whose heading is the version in info.xml. */
+	public function testChangelogHasASectionForTheCurrentVersion(): void {
+		$x = simplexml_load_string(self::read('appinfo/info.xml'), \SimpleXMLElement::class, LIBXML_NONET);
+		$this->assertInstanceOf(\SimpleXMLElement::class, $x);
+		$version = preg_quote(trim((string)$x->version), '/');
+		$this->assertMatchesRegularExpression('/^## ' . $version . ' - [^\n]+\n+### /m', self::read('CHANGELOG.md'));
+	}
+
 	public function testReadme(): void {
 		$md = self::read('README.md');
 		$this->assertSame(1, preg_match('/^\|\s*Internal URL\s*\|([^|]*)\|/mi', $md, $m), 'the Internal URL row');

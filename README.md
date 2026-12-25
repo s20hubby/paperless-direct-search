@@ -92,6 +92,9 @@ vendor/bin/phpunit -c phpunit.xml
 The code and the tests were written independently from [docs/SPEC.md](docs/SPEC.md) and then run
 against each other.
 
+AI tools are used in the development of this app.
+Changes per version: see [CHANGELOG.md](CHANGELOG.md).
+
 ## Bugs and security
 
 Bugs and questions: GitHub issues of this repository. Security vulnerabilities: please report them

@@ -1298,3 +1298,13 @@ internal URL already ends without a request (A43). The condition for facet and a
 Tests: `PaperlessSearchProviderTest::testInvalidPublicUrlIsEmptyWithoutAnyRequestOrRateLimitUse`.
 
 `docs/SECURITY.md` (Server-side requests): states A43 and A44 in one paragraph.
+
+### A45 Release 0.3.1 (amends A31)
+
+`appinfo/info.xml` `<version>0.3.1</version>`. Contains A43 and A44. The summary says that no documents are copied, the
+description says that AI tools are used in the development. The elements are in the order the App Store schema (`info.xsd`)
+requires. `CHANGELOG.md` at the root is part of the app package; it has one
+section per release, `## X.Y.Z - YYYY-MM-DD` with `### Added`, `### Changed`, `### Fixed` or `### Security` below it. The Nextcloud
+App Store shows the section whose version equals the one in `info.xml`.
+
+Tests: `StaticScanTest::testInfoXml` (version), `DocsTest::testChangelogHasASectionForTheCurrentVersion`.
