@@ -34,6 +34,7 @@ final class PaperlessSearchProvider implements IProvider {
 	public const EXCERPT_MAX = 240;
 	public const NAME_MAX = 100;
 	public const MAX_FACETS = 5;
+	public const HITS_BEFORE_FACETS = 2;
 	public const TERM_DISPLAY_MAX = 60;
 	public const PREFIX = 'pl:';
 	public const SEARCH_BUDGET = 8;
@@ -178,7 +179,8 @@ final class PaperlessSearchProvider implements IProvider {
 						false,
 					);
 				}
-				$entries = array_merge($facetEntries, $entries);
+				// Nextcloud first shows only three entries per provider: documents have to be among them.
+				array_splice($entries, min(self::HITS_BEFORE_FACETS, count($page->hits)), 0, $facetEntries);
 			}
 
 			if ($page->hasMore && $pageNumber < self::MAX_PAGE) {

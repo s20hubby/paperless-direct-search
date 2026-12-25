@@ -32,6 +32,8 @@ This repository is the only source of the app. Changes reach `main` through a pu
 
 - The version lives in `appinfo/info.xml`. A release is a tag `vX.Y.Z` on `main` plus the archive
   `paperless_direct_search-X.Y.Z.tar.gz`, built without the paths listed in `.nextcloudignore`.
+- Every release has a section in [CHANGELOG.md](CHANGELOG.md) whose heading starts with the version in
+  `appinfo/info.xml`; the Nextcloud App Store shows that section.
 - A new version number means users have to run `occ upgrade` (see the README). Do not bump the
   version for changes that are not released.
 

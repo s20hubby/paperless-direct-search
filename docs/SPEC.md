@@ -1298,3 +1298,24 @@ internal URL already ends without a request (A43). The condition for facet and a
 Tests: `PaperlessSearchProviderTest::testInvalidPublicUrlIsEmptyWithoutAnyRequestOrRateLimitUse`.
 
 `docs/SECURITY.md` (Server-side requests): states A43 and A44 in one paragraph.
+
+### A45 Release 0.3.1 (amends A31)
+
+`appinfo/info.xml` `<version>0.3.1</version>`. Contains A43, A44 and A46. The summary says that no documents are copied, the
+description says that AI tools are used in the development. The elements are in the order the App Store schema (`info.xsd`)
+requires. `CHANGELOG.md` at the root is part of the app package; it has one
+section per release, `## X.Y.Z - YYYY-MM-DD` with `### Added`, `### Changed`, `### Fixed` or `### Security` below it. The Nextcloud
+App Store shows the section whose version equals the one in `info.xml`. The screenshots in `info.xml` link to `docs/screenshots/` on
+`main`; they are not part of the app package and show invented data only.
+
+Tests: `StaticScanTest::testInfoXml` (version), `DocsTest::testChangelogHasASectionForTheCurrentVersion`.
+
+### A46 Documents first (replaces the entry order in A14.2)
+
+Entry order on page 1: the first `HITS_BEFORE_FACETS = 2` hit entries, then the facet entries, then the remaining hit entries,
+then the all-results entry. With fewer hits the facet entries follow the last one; without hits there are only facet entries.
+Reason: Nextcloud 35 first shows three entries per provider. With the facets in front a search with a matching tag,
+correspondent and document type showed no document until "More from Paperless" was opened. Everything else in A14 is unchanged:
+which facets are asked, their own order, the cap and the pages from 2 on.
+
+Tests: `PaperlessSearchProviderFacetsTest::testPageOneOrderPutsTwoHitsBeforeTheFacets`.

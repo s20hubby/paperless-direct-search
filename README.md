@@ -6,6 +6,11 @@ Each hit opens the document **in Paperless**. Nothing is copied into Nextcloud.
 Documents are never stored in Nextcloud. Titles, dates and excerpts of up to 240 characters do pass
 through the Nextcloud server and are shown there.
 
+![Search results from Paperless in the Nextcloud search](docs/screenshots/search.png)
+
+More screenshots: [personal settings](docs/screenshots/personal-settings.png),
+[admin settings](docs/screenshots/admin-settings.png). All documents shown are invented.
+
 - Full-text search through Paperless' own index (titles, OCR text, Paperless query syntax).
 - Every user stores their own Paperless API token, so everyone finds exactly what they may see
   in Paperless.
@@ -91,6 +96,9 @@ vendor/bin/phpunit -c phpunit.xml
 
 The code and the tests were written independently from [docs/SPEC.md](docs/SPEC.md) and then run
 against each other.
+
+AI tools are used in the development of this app.
+Changes per version: see [CHANGELOG.md](CHANGELOG.md).
 
 ## Bugs and security
 
