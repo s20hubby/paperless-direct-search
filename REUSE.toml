@@ -1,7 +1,7 @@
 version = 1
 
 [[annotations]]
-path = ["**/*.json", "**/*.xml", "img/*.svg", "**/*.md", "LICENSES/**", "l10n/**"]
+path = ["**/*.json", "**/*.xml", "img/*.svg", "docs/screenshots/*.png", "**/*.md", "LICENSES/**", "l10n/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 s20hubby"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

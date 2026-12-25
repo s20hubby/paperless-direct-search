@@ -1305,7 +1305,8 @@ Tests: `PaperlessSearchProviderTest::testInvalidPublicUrlIsEmptyWithoutAnyReques
 description says that AI tools are used in the development. The elements are in the order the App Store schema (`info.xsd`)
 requires. `CHANGELOG.md` at the root is part of the app package; it has one
 section per release, `## X.Y.Z - YYYY-MM-DD` with `### Added`, `### Changed`, `### Fixed` or `### Security` below it. The Nextcloud
-App Store shows the section whose version equals the one in `info.xml`.
+App Store shows the section whose version equals the one in `info.xml`. The screenshots in `info.xml` link to `docs/screenshots/` on
+`main`; they are not part of the app package and show invented data only.
 
 Tests: `StaticScanTest::testInfoXml` (version), `DocsTest::testChangelogHasASectionForTheCurrentVersion`.
 
