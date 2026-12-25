@@ -103,13 +103,24 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 
 	// ------------------------------------------------------ page 1: order, fields
 
-	public function testPageOneOrderIsFacetsThenHitsThenAllResults(): void {
-		$this->route(2, [[11, 'Haus', 4], [12, 'Auto', 2]], [[21, 'Stadtwerke', 9]], [[31, 'Rechnung', 1]]);
+	public static function hitsAroundTheFacets(): array {
+		return [
+			'no hit: facets only' => [0, [], []],
+			'one hit' => [1, ['Doc 1'], []],
+			'two hits' => [2, ['Doc 1', 'Doc 2'], []],
+			'three hits' => [3, ['Doc 1', 'Doc 2'], ['Doc 3']],
+			'five hits' => [5, ['Doc 1', 'Doc 2'], ['Doc 3', 'Doc 4', 'Doc 5']],
+		];
+	}
+
+	/** Spec A46: two hits, the facets, the other hits, the all-results entry. */
+	#[DataProvider('hitsAroundTheFacets')]
+	public function testPageOneOrderPutsTwoHitsBeforeTheFacets(int $hits, array $before, array $after): void {
+		$this->route($hits, [[11, 'Haus', 4], [12, 'Auto', 2]], [[21, 'Stadtwerke', 9]], [[31, 'Rechnung', 1]]);
 		$r = $this->doSearch();
-		$this->assertSame(
-			['Tag: Haus', 'Tag: Auto', 'Correspondent: Stadtwerke', 'Document type: Rechnung', 'Doc 1', 'Doc 2', 'All results for “rechnung” in Paperless'],
-			self::titles($r),
-		);
+		$facets = ['Tag: Haus', 'Tag: Auto', 'Correspondent: Stadtwerke', 'Document type: Rechnung'];
+		$all = $hits > 0 ? ['All results for “rechnung” in Paperless'] : [];
+		$this->assertSame([...$before, ...$facets, ...$after, ...$all], self::titles($r));
 		$this->assertTrue(array_is_list($r['entries']));
 	}
 
@@ -164,7 +175,7 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 
 	public function testHitEntriesAreUnchanged(): void {
 		$this->route(1, [[1, 'T', 1]]);
-		$e = $this->doSearch()['entries'][1];
+		$e = $this->doSearch()['entries'][0];
 		$this->assertSame('Doc 1', $e['title']);
 		$this->assertSame("2024-05-17 \u{00B7} Hit 1", $e['subline']);
 		$this->assertSame(self::BASE . '/documents/1/details', $e['resourceUrl']);
@@ -254,7 +265,7 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 			$expected = array_diff_key($expected, array_flip($after));
 			$queried = 1 + array_search($failing, $order, true) + 1;
 		}
-		$this->assertSame([...array_values($expected), 'Doc 1', 'All results for “rechnung” in Paperless'], self::titles($r));
+		$this->assertSame(['Doc 1', ...array_values($expected), 'All results for “rechnung” in Paperless'], self::titles($r));
 		$this->assertCount($queried, $this->requests, 'a failure is not retried' . ($reason === 'unreachable' ? ', and unreachable ends the facet queries' : ''));
 		$this->assertCount(1, $this->logger->records, 'only the client logs, once');
 		$this->assertSame('Paperless request failed: ' . $reason, $this->logger->records[0]['message']);
@@ -283,7 +294,7 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 	public function testUnreachableStopsFurtherFacetQueries(string $failingPath, array $expectedPaths, array $expectedFacetTitles): void {
 		$this->route(1, [[1, 'T1', 1]], [[2, 'C1', 1]], [[3, 'D1', 1]], false, [$failingPath => new \RuntimeException('connect timeout ' . self::TOKEN)]);
 		$r = $this->doSearch();
-		$this->assertSame([...$expectedFacetTitles, 'Doc 1', 'All results for “rechnung” in Paperless'], self::titles($r));
+		$this->assertSame(['Doc 1', ...$expectedFacetTitles, 'All results for “rechnung” in Paperless'], self::titles($r));
 		$this->assertSame($expectedPaths, $this->paths());
 		$this->assertCount(1, $this->logger->records);
 		$this->assertSame('Paperless request failed: unreachable', $this->logger->records[0]['message']);
@@ -295,7 +306,7 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 			$this->logger->records = [];
 			$this->route(1, [], [[2, 'C1', 1]], [[3, 'D1', 1]], false, ['/api/tags/' => $route]);
 			$this->assertSame(
-				['Correspondent: C1', 'Document type: D1', 'Doc 1', 'All results for “rechnung” in Paperless'],
+				['Doc 1', 'Correspondent: C1', 'Document type: D1', 'All results for “rechnung” in Paperless'],
 				self::titles($this->doSearch()),
 				'case ' . $i,
 			);
@@ -311,7 +322,7 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 		};
 		$this->route(1, [[1, 'T1', 1]], [[2, 'C1', 1]], [[3, 'D1', 1]], false, ['/api/tags/' => fn () => $raw()]);
 		$this->assertSame(
-			['Correspondent: C1', 'Document type: D1', 'Doc 1', 'All results for “rechnung” in Paperless'],
+			['Doc 1', 'Correspondent: C1', 'Document type: D1', 'All results for “rechnung” in Paperless'],
 			self::titles($this->doSearch()),
 		);
 		$this->assertCount(4, $this->requests, 'the other types are still queried');
@@ -376,7 +387,7 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 	#[DataProvider('firstPageCursors')]
 	public function testEveryFormOfCursorOneIsPageOne(mixed $cursor): void {
 		$this->route(1, [[1, 'T1', 1]]);
-		$this->assertSame(['Tag: T1', 'Doc 1', 'All results for “rechnung” in Paperless'], self::titles($this->doSearch('rechnung', $cursor)));
+		$this->assertSame(['Doc 1', 'Tag: T1', 'All results for “rechnung” in Paperless'], self::titles($this->doSearch('rechnung', $cursor)));
 	}
 
 	public function testPaginationOfHitsIsUnaffectedByTheExtraEntries(): void {
@@ -616,10 +627,10 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 		$this->route(1, [[5, 'T', 1]], [[6, 'C', 1]], [[7, 'D', 1]]);
 		$urls = array_column($this->doSearch('haus')['entries'], 'resourceUrl');
 		$this->assertSame([
+			'https://example.org/paperless/documents/1/details',
 			'https://example.org/paperless/documents?tags__id__all=5',
 			'https://example.org/paperless/documents?correspondent__id__in=6',
 			'https://example.org/paperless/documents?document_type__id__in=7',
-			'https://example.org/paperless/documents/1/details',
 			'https://example.org/paperless/documents?query=haus',
 		], $urls);
 
@@ -627,7 +638,7 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 		$this->configure(self::INTERNAL, '');
 		$this->route(1, [[5, 'T', 1]]);
 		$urls = array_column($this->doSearch('haus')['entries'], 'resourceUrl');
-		$this->assertSame('http://192.0.2.10:8000/documents?tags__id__all=5', $urls[0]);
+		$this->assertSame('http://192.0.2.10:8000/documents?tags__id__all=5', $urls[1]);
 		$this->assertSame('http://192.0.2.10:8000/documents?query=haus', $urls[array_key_last($urls)]);
 	}
 
@@ -645,10 +656,10 @@ final class PaperlessSearchProviderFacetsTest extends BaseTestCase {
 		$this->assertStringNotContainsString('../', $all);
 		$this->assertSame(
 			[
+				self::BASE . '/documents/1/details',
 				self::BASE . '/documents?tags__id__all=5',
 				self::BASE . '/documents?correspondent__id__in=8',
 				self::BASE . '/documents?document_type__id__in=9',
-				self::BASE . '/documents/1/details',
 				self::BASE . '/documents?query=rechnung',
 			],
 			array_column($r['entries'], 'resourceUrl'),

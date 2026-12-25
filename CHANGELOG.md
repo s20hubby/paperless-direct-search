@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The search shows two documents first, then matching tags, correspondents and document types, then the other
+  documents. Before, these entries could fill the short result list, so that no document was visible.
 - The app description says that no documents are copied and that AI tools are used in the development.
 
 ### Fixed
